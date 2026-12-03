@@ -21,6 +21,7 @@ import threading
 import time
 from urllib.parse import quote, parse_qs, urlsplit
 import uuid
+from typing import TYPE_CHECKING
 import warnings
 from functools import wraps
 
@@ -41,6 +42,10 @@ from .run_metadata import save_metadata
 from .transport import BackpropError, Journal, load_config, native_store, read_journal
 from .settings_paths import workspace_dir
 from .debug_logs import DebugLogs
+
+
+if TYPE_CHECKING:
+    from .trajectories import Trajectory
 
 
 def _cleanup_failed_initialization(function):
@@ -154,6 +159,7 @@ class Run:
         self._settings.entity = self._settings.entity or ""
         if any(c in self.entity for c in "/\\"):
             raise UsageError("Entity cannot contain path separators")
+        self._rollout_ids: set[str] = set()
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._wake = threading.Event()
@@ -497,6 +503,12 @@ class Run:
 
     def _restore(self, event):
         payload, kind = event["payload"], event["type"]
+        if kind == "trajectory":
+            self._rollout_ids.add(payload["rollout_id"])
+        elif kind == "artifact" and isinstance(payload.get("metadata"), dict):
+            index = payload["metadata"].get("trajectory")
+            if isinstance(index, dict) and isinstance(index.get("rollout_id"), str):
+                self._rollout_ids.add(index["rollout_id"])
         if kind == "run_start":
             self.config._data.update(payload.get("config", {}))
         elif kind in {"config", "summary"}:
@@ -893,6 +905,19 @@ class Run:
     def finish_artifact(self, artifact_or_path, name=None, type=None, aliases=None, distributed_id=None):
         from .distributed_artifacts import finish
         return finish(self, artifact_or_path, name, type, aliases, distributed_id)
+
+    @run_method(disabled_result=Noop)
+    def start_trajectory(self, *, agent: dict, header: dict | None = None,
+                         **metadata) -> Trajectory:
+        """Start a live ATIF rollout. Metadata contains run-local training coordinates."""
+        from .trajectories import Trajectory
+        return Trajectory(self, {**(header or {}), "agent": agent}, metadata)
+
+    @run_method(disabled_result=Noop)
+    def log_trajectory(self, path: str | Path, **metadata) -> Artifact:
+        """Import an ATIF file with optional rollout, batch, and prompt-group IDs."""
+        from .trajectories import import_trajectory
+        return import_trajectory(self, path, metadata)
 
     @run_method(disabled_result=Noop)
     def log_artifact(self, artifact_or_path, name=None, type=None, aliases=None, tags=None):

@@ -18,6 +18,8 @@ import { initialize, loadWorkspace, getMediaUrl, loadRunControl, publishRunStop,
 import { getAuthState, login, logout } from './auth.js';
 import {createWorkspaceSession,workspaceSaveLabel} from './workspace-session.mjs';
 import {captureViewState,restoreViewState,createRefreshRenderer} from './view-state.mjs';
+import {artifactRolloutId, isTrajectoryFile} from './trajectories.mjs';
+import {createTrajectoryViewer} from './trajectory-view.mjs';
 import {renderProjectOverview,renderProjectArtifacts} from './project-pages.mjs';
 import {renderRunComparer} from './run-comparer.mjs';
 import {chartDefaultsFields,readChartDefaults} from './chart-defaults.mjs';
@@ -158,9 +160,17 @@ async function readArtifactResponse(file) {
   const url=await getMediaUrl(file);
   if(!url.startsWith('blob:'))throw new Error('The file API returned an unexpected URL.');
   const response=await fetch(url);
-  if(!response.ok)throw new Error('Could not read the artifact Table file.');
+  if(!response.ok)throw new Error('Could not read the artifact file.');
   return response;
 }
+const trajectoryViewer = createTrajectoryViewer({
+  read: async file => (await readArtifactResponse(file)).json(),
+  registerDownload(file) {
+    const id = `file-${++mediaSequence}`;
+    mediaRegistry.set(id, file);
+    return id;
+  },
+});
 const tableExplorer = createTableExplorer({
   dialog: tableDialog, replace: replaceView, icon, renderTable, renderRow: renderRowFields, hydrate: hydrateMedia,
   download: (table, title) => download(JSON.stringify(table, null, 2), `${fileName(title)}.json`, 'application/json'),
@@ -198,6 +208,10 @@ function updateLink(push = false) {
   const run = state.view === 'run' ? projectRuns().find(item=>item.key===state.runKey) : null;
   if (run) url.searchParams.set('run',run.id); else url.searchParams.delete('run');
   if (state.view === 'run') url.searchParams.set('tab',state.runTab); else url.searchParams.delete('tab');
+  for (const key of ['rollout', 'step']) {
+    if (run && state.runTab === 'trajectories' && state[key]) url.searchParams.set(key, state[key]);
+    else url.searchParams.delete(key);
+  }
   for(const key of ['collection','version','artifactTab'])url.searchParams.delete(key);
   if(state.view==='artifacts')for(const [key,value] of Object.entries(state.artifactSelection))if(value)url.searchParams.set(key==='tab'?'artifactTab':key,value);
   url.searchParams.set('view', state.view);
@@ -293,7 +307,7 @@ function restoreFocus(root, focus) {
 function render({restore = null} = {}) {
   refreshRenderer.cancel();
   const revision = ++renderRevision;
-  const scope = JSON.stringify([state.project,state.view,state.runKey,state.runTab]);
+  const scope = JSON.stringify([state.project,state.view,state.runKey,state.runTab,state.rollout]);
   const viewState = restore || (renderedViewScope === scope ? captureViewState(app) : null);
   const focus = viewState ? null : rememberFocus(app);
   renderedViewScope = scope;
@@ -323,6 +337,7 @@ function render({restore = null} = {}) {
     onMove:(metric,section,before)=>{movePanel(layout(),allPanels(projectRuns()),metric,section,before);state.pinnedPanels.delete(panelKey(state.project,metric));persist();render();},
     onSectionMove:(section,before)=>{const ids=arrangePanels(allPanels(projectRuns()),layout(),new Set(),sourceMetric).map(item=>item.id).filter(id=>id!==section);ids.splice(Math.max(0,ids.indexOf(before)),0,section);layout().sectionOrder=ids;persist();render();}});
   app.querySelector('.workspace-settings')?.addEventListener('toggle',event=>{layout().settingsOpen=event.target.open;persist();});
+  trajectoryViewer.hydrate(app);
   const hydration = hydrateMedia(app);
   if (viewState) {
     const restoreScroll = restoreViewState(app, viewState);
@@ -991,10 +1006,11 @@ function renderPinnedConfig(run) {
  * Why this exists: run analysis needs a stable URL and full canvas, while quick
  * inspection deliberately pauses refresh in a modal over the project view.
  */
-const RUN_TABS = [['charts','Charts'],['overview','Overview'],['console','Logs'],['files','Files'],['artifacts','Artifacts']];
-function openRunPage(key, tab = 'charts') {
+const RUN_TABS = [['charts','Charts'],['overview','Overview'],['console','Logs'],['files','Files'],['artifacts','Artifacts'],['trajectories','Trajectories']];
+function openRunPage(key, tab = 'charts', rollout = '') {
   const run=model.runs.find(item=>item.key===key);if(!run)return;
   if(state.view!=='run')state.runReturn={view:state.view,page:state.runPage,snapshot:captureViewState(app)};
+  state.rollout=rollout;state.step='';
   state.project=projectKey(run);state.runKey=key;state.runTab=tab;state.view='run';
   updateLink(true);render();
 }
@@ -1010,6 +1026,7 @@ function renderRunPage() {
 function renderRunContent(run, tab) {
   let content;
   if (tab === 'overview') content = `<div class="detail-overview">${[['State', run.state], ['Run ID', run.id], ['Project', run.project], ['Created', fullDate(run.created_at)], ['Last event', fullDate(run.updated_at)], ['Group', run.group || 'None'], ['Job type', run.job_type || 'None'], ['History rows', run.history.length], ['Events', run.eventCount]].map(([label, value]) => `<div><label>${e(label)}</label><p>${e(value)}</p></div>`).join('')}</div>${renderPinnedConfig(run)}${run.tags.length ? `<p style="margin-bottom:20px">${run.tags.map(tag => `<span class="tag">${e(tag)}</span>`).join(' ')}</p>` : ''}${run.notes ? `<pre class="json-view">${e(run.notes)}</pre>` : ''}<button class="btn" data-focus-run="${e(run.key)}">${icon('pulse')} Show this run's metrics</button>`;
+  else if (tab === 'trajectories') content = trajectoryViewer.render(run, state.rollout, state.step);
   else if (tab === 'console') content = run.console.length ? renderConsole(run.console) : '<div class="empty"><h2>No console messages.</h2><p>Messages sent with run.log_console() appear here.</p></div>';
   else if (tab === 'files' || tab === 'artifacts') content = renderRunFiles(run,tab);
   else { const data = tab === 'config' ? run.config : run.summary, values = new Map(flatten(data)), pins = tab === 'config' ? run.pinned_config_keys : []; content = `${pathNote([...values.keys()])}<div class="table-wrap"><table class="kv-table"><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>${prioritizeConfigKeys([...values.keys()], pins).map(key => `<tr><td ${isPinnedConfigKey(key, pins) ? 'data-pinned-config="true" title="Pinned configuration"' : ''}>${isPinnedConfigKey(key, pins) ? icon('pin') + ' ' : ''}${e(key)}</td><td>${tab === 'summary' && (isRich(values.get(key)) || Array.isArray(values.get(key))) ? renderRichValue(values.get(key), `summary:${run.key}:${key}`, run.color) : valueCell(values.get(key))}</td></tr>`).join('') || '<tr><td colspan="2" class="dim">No values recorded.</td></tr>'}</tbody></table></div>`; }
@@ -1046,7 +1063,7 @@ function renderArtifactInputs(run) {
 }
 
 function renderRunFiles(run, mode = "both") {
-  const filesTable = (files, artifact) => `<div class="table-wrap"><table><thead><tr><th>File</th><th>Size</th><th>Integrity</th><th></th></tr></thead><tbody>${files.map(file => { const id = `file-${++mediaSequence}`; mediaRegistry.set(id, file); if(file._backprop_external_reference)return `<tr><td class="mono">${e(file.name || file.path)}<code class="external-reference-uri">${e(file.uri || file.ref || '')}</code></td><td>${file.size===undefined?'Unknown':`${f(file.size/1024)} KB`}</td><td class="dim">Provider reference</td><td>Use the Python SDK with provider credentials.</td></tr>`; if (artifact && isArtifactTable(file)) artifactTableRegistry.set(id, { artifact, path: file.name }); return `<tr><td class="mono">${e(file.name || file.path)}</td><td>${file.size===undefined?'Unknown':`${f(file.size / 1024)} KB`}</td><td class="mono dim" title="${e(file.sha256 || file.digest || '')}">${e((file.sha256 || file.digest || '').slice(0, 12) || 'Not recorded')}</td><td class="file-actions">${artifact && isArtifactTable(file) ? `<button class="btn small" data-artifact-table="${id}">${icon('data')} Open table</button>` : ''}<button class="btn small" data-download-file="${id}">${icon('download')} Download</button></td></tr>`; }).join('')}</tbody></table></div>`;
+  const filesTable = (files, artifact) => `<div class="table-wrap"><table><thead><tr><th>File</th><th>Size</th><th>Integrity</th><th></th></tr></thead><tbody>${files.map(file => { const id = `file-${++mediaSequence}`; mediaRegistry.set(id, file); if(file._backprop_external_reference)return `<tr><td class="mono">${e(file.name || file.path)}<code class="external-reference-uri">${e(file.uri || file.ref || '')}</code></td><td>${file.size===undefined?'Unknown':`${f(file.size/1024)} KB`}</td><td class="dim">Provider reference</td><td>Use the Python SDK with provider credentials.</td></tr>`; if (artifact && isArtifactTable(file)) artifactTableRegistry.set(id, { artifact, path: file.name }); return `<tr><td class="mono">${e(file.name || file.path)}</td><td>${file.size===undefined?'Unknown':`${f(file.size / 1024)} KB`}</td><td class="mono dim" title="${e(file.sha256 || file.digest || '')}">${e((file.sha256 || file.digest || '').slice(0, 12) || 'Not recorded')}</td><td class="file-actions">${artifact && isTrajectoryFile(file) ? `<button class="btn small" data-trajectory-run="${e(run.key)}" data-trajectory-id="${e(artifactRolloutId(artifact, file))}">Open trajectory</button>` : ''}${artifact && isArtifactTable(file) ? `<button class="btn small" data-artifact-table="${id}">${icon('data')} Open table</button>` : ''}<button class="btn small" data-download-file="${id}">${icon('download')} Download</button></td></tr>`; }).join('')}</tbody></table></div>`;
   const pending = (run.pending_artifacts || []).length ? `<section class="artifact-card"><h3>Pending artifact contributions</h3><p class="dim">These uploaded parts have not appeared in a finalized manifest. Other writers may still be uploading.</p>${run.pending_artifacts.map(part => `<p><span class="tag">Incomplete</span> ${e(part.manifest.name)} · ${e(part.distributed_id)} · ${part.manifest.files?.length || 0} files</p>`).join('')}</section>` : '';
   const artifacts = run.artifacts.map(artifact => `<section class="artifact-card"><header><h3>${e(artifact.name)}</h3><span class="tag">${e(artifact.artifact_type || 'artifact')}</span>${artifact.version !== undefined ? `<span class="badge artifact-version" title="${e(artifact.version)}">${e(typeof artifact.version === 'number' ? `v${artifact.version}` : artifact.version)}</span>` : ''}<span class="dim">${e(artifact.state || '')}</span></header>${artifact.aliases?.length ? `<p>${artifact.aliases.map(alias => `<span class="tag artifact-alias" title="${e(alias === '' ? 'Empty alias' : alias)}">${e(alias === '' ? '""' : alias)}</span>`).join(' ')}</p>` : ''}${artifact.description ? `<p class="artifact-description">${e(artifact.description)}</p>` : ''}<div class="artifact-meta"><span>${artifact.files?.length || 0} files</span><span>${e(fullDate(artifact.timestamp))}</span>${artifact.digest ? `<span class="mono" title="${e(artifact.digest)}">Digest ${e(artifact.digest.slice(0, 16))}</span>` : ''}</div>${filesTable(artifact.files || [], artifact)}${artifact.metadata && Object.keys(artifact.metadata).length ? `<details class="chart-table-disclosure"><summary>Artifact metadata</summary><pre class="json-view">${e(JSON.stringify(artifact.metadata, null, 2))}</pre></details>` : ''}</section>`).join('');
   return (mode !== 'artifacts' && run.files.length ? `<section class="artifact-card"><header><h3>Run files</h3><span class="tag">${run.files.length}</span></header>${filesTable(run.files)}</section>` : '') + (mode !== 'files' ? renderArtifactInputs(run) + pending + artifacts : '') || `<div class="empty"><h2>No ${mode === 'artifacts' ? 'artifacts' : 'files'} logged.</h2><p>${mode === 'artifacts' ? 'Immutable artifact manifests appear here.' : 'Files saved to this run appear here.'}</p></div>`;
@@ -1107,6 +1124,8 @@ async function refresh({ refreshArchive = false } = {}) {
       state.artifactSelection=Object.fromEntries(['collection','version','artifactTab'].filter(key=>new URLSearchParams(location.search).has(key)).map(key=>[key==='artifactTab'?'tab':key,new URLSearchParams(location.search).get(key)]));
       if (['overview','artifacts','workspace', 'runs', 'compare', 'data', 'setup','run'].includes(linkedView)) state.view = linkedView;
       if (linked && linkedView==='run') {state.runKey=linked.key;const tab=new URLSearchParams(location.search).get('tab');state.runTab=RUN_TABS.some(([key])=>key===tab)?tab:'charts';}
+      state.rollout = new URLSearchParams(location.search).get('rollout') || '';
+      state.step = new URLSearchParams(location.search).get('step') || '';
       appliedRunLink = true;
     }
     const displayEvents=workspace.events.filter(isWorkspaceEvent);
@@ -1148,8 +1167,28 @@ async function boot() {
 }
 
 document.addEventListener('click', async event => {
+  const link = event.target.closest('[data-step-link]');
+  if (link && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+    event.preventDefault();
+    state.step = link.dataset.stepLink;
+    updateLink(true);
+    render();
+    return;
+  }
   const target = event.target.closest('button, [data-action]'); if (!target) return;
   try {
+    if (target.dataset.trajectoryRun) {
+      if (detailDialog.open) detailDialog.close();
+      openRunPage(target.dataset.trajectoryRun, 'trajectories', target.dataset.trajectoryId);
+      return;
+    }
+    if (target.dataset.selectRollout) {
+      state.rollout = target.dataset.selectRollout;
+      state.step = '';
+      updateLink(true);
+      render();
+      return;
+    }
     if(target.dataset.artifactCollection){state.artifactSelection={collection:target.dataset.artifactCollection,tab:'version'};updateLink(true);render();return;}
     if(target.dataset.artifactTab){state.artifactSelection.tab=target.dataset.artifactTab;updateLink(true);render();return;}
     if (target.dataset.sectionMenu) {sectionMenu(target,target.dataset.sectionMenu);return;}
@@ -1308,6 +1347,8 @@ window.addEventListener('popstate',async()=>{
   const query=new URLSearchParams(location.search),project=model.projects.find(item=>item.id===query.get('project'));
   if(project)state.project=project.id;
   state.view=['overview','artifacts','workspace','runs','compare','data','setup','run'].includes(query.get('view'))?query.get('view'):'workspace';
+  state.rollout = query.get('rollout') || '';
+  state.step = query.get('step') || '';
   if(state.view==='run'){state.runKey=projectRuns().find(run=>run.id===query.get('run'))?.key || '';state.runTab=query.get('tab') || 'charts';}
   state.artifactSelection=Object.fromEntries(['collection','version','artifactTab'].filter(key=>query.has(key)).map(key=>[key==='artifactTab'?'tab':key,query.get(key)]));
   await openWorkspaceView(query.get('nw') || 'personal');render();

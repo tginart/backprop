@@ -12,7 +12,7 @@ checkout:
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install -e . build setuptools wandb==0.30.0 numpy Pillow matplotlib plotly PyYAML xxhash google-re2
+python -m pip install -e . build setuptools 'jsonschema>=4.18,<5' wandb==0.30.0 numpy Pillow matplotlib plotly PyYAML xxhash google-re2
 ```
 
 Optional framework tests require the corresponding extras. See

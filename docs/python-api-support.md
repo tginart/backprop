@@ -417,3 +417,46 @@ secondary writers in a shared run. It retries a failed journal before deciding w
 request was already sent. Acknowledgment means that the callback ran; the primary
 controls the experiment's final state. A process missing from the current snapshot needs
 a later call, and the browser's stop dialog reports the primary process's request.
+
+## Agent trajectories
+
+Backprop accepts Harbor ATIF v1.8. To import an existing file, call
+`run.log_trajectory("trajectory.json", batch_id="b1", prompt_group_id="q7", reward=1)`.
+The return value is an ordinary artifact with the original bytes. A file named
+`trajectory.json` inside a regular `run.log_artifact(...)` manifest also opens
+in the viewer. Those artifacts can omit all training metadata.
+
+For an incremental rollout, publish calls as soon as the agent emits them.
+Append each result to its originating step, including when tools finish in
+reverse order.
+
+```python
+rollout = run.start_trajectory(
+    agent={"name": "stock-agent", "version": "1"},
+    batch_id="b1", prompt_group_id="q7", sample_index=0, training_step=24,
+)
+rollout.append_step({"source": "user", "message": "Check inventory."})
+step_id = rollout.append_step({
+    "source": "agent", "message": "Checking the east warehouse.",
+    "tool_calls": [{"tool_call_id": "east", "function_name": "lookup_stock",
+                    "arguments": {"warehouse": "east"}}],
+})
+rollout.append_observation(step_id, {"source_call_id": "east", "content": "48"})
+rollout.finish(reward=1.0, final_metrics={"total_steps": 2})
+```
+
+Both methods accept an optional run-local `rollout_id` and the same training
+coordinates. Omit the ID to generate one. Prompt groups identify samples for a
+prompt within a batch. Backprop's run group identifies related training runs.
+Use `header={...}` for ATIF root fields such as `session_id`, `extra`, and
+`notes`. Use native ATIF fields on each step. The SDK assigns consecutive step
+numbers and checks any explicit `step_id`.
+
+Each append stages only its new JSON and adds a file reference to the ordinary
+run journal. Normal flush and offline sync publish those records. Call
+`run.flush()` for immediate publication. If training stops early, every
+published step remains available. Finishing writes a standalone ATIF document
+and makes its download available in the dashboard.
+
+See the [runnable example](../examples/agent_trajectories.py) and the
+[ATIF specification](https://github.com/harbor-framework/harbor/blob/main/rfcs/0001-trajectory-format.md).

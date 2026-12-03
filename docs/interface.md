@@ -67,3 +67,24 @@ axis. Missing contributors remain visible. The browser has a one-million-event w
 limit. See the [API support guide](python-api-support.md) for format and runtime
 requirements, and [dependency security](dependency-security.md) for renderer
 constraints.
+
+## Inspect a trajectory
+
+Open a run and select **Trajectories**, or choose **Open trajectory** beside a
+`trajectory.json` artifact file. The rollout list groups samples by batch and
+prompt group, with the lowest recorded reward first in each group. Rollouts
+without training coordinates appear under **No batch** or **No prompt group**.
+Select a sibling to compare its response to the same prompt.
+
+The transcript loads when you select a rollout. Each user turn starts a section.
+Select a step number to put a shareable link to that step in the address bar.
+Use **Show tools** to toggle tool rows throughout the transcript. Expand
+**Arguments**, **Output**, or **Reasoning** with a click, Enter, or Space.
+Results follow the recorded call ID. An empty result is marked **(empty output)**.
+Independent observations appear on their original step.
+
+Live refresh follows new steps at the bottom. Scroll up to read an earlier
+turn and use **Jump to latest** to resume following it. **Download ATIF** saves
+the original imported file or the completed live rollout.
+
+![Backprop trajectory viewer](../assets/images/trajectories.png)

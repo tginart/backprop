@@ -1,0 +1,128 @@
+/**
+ * Purpose: Verify the trajectory workflow against a real local SDK and browser.
+ * Input: An installed Backprop, Playwright, and the interactive inventory example.
+ * Output: Browser assertions and a screenshot of the lower-reward rollout.
+ */
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtemp, mkdir, readFile, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join, dirname} from 'node:path';
+import {createInterface} from 'node:readline';
+import {fileURLToPath} from 'node:url';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const directory = await mkdtemp(join(tmpdir(), 'backprop-trajectory-'));
+const screenshot = process.env.TRAJECTORY_SCREENSHOT || join(root, 'test-results/trajectories.png');
+const children = [];
+let browser, page;
+
+function launch(args) {
+    const child = spawn(process.env.BACKPROP_PYTHON || 'python3', ['-u', ...args],
+        {cwd: directory, env: {...process.env, PYTHONPATH: join(root, 'sdk')}});
+    children.push(child);
+    child.stderr.pipe(process.stderr);
+    return {child, lines: createInterface({input: child.stdout})[Symbol.asyncIterator]()};
+}
+
+async function waitForLine(lines, prefix) {
+    let timer;
+    const marker = async () => {
+        for (;;) {
+            const {value, done} = await lines.next();
+            if (done) throw Error(`Process exited before "${prefix}"`);
+            if (value.startsWith(prefix)) return value.slice(prefix.length);
+        }
+    };
+    try {
+        return await Promise.race([marker(), new Promise((_, reject) => {
+            timer = setTimeout(() => reject(Error(`Timed out waiting for "${prefix}"`)), 45000);
+        })]);
+    } finally { clearTimeout(timer); }
+}
+
+try {
+    const server = launch(['-m', 'backprop', 'serve', join(directory, 'data'), '--port', '0']);
+    const origin = await waitForLine(server.lines, 'Backprop dashboard: ');
+    const example = launch([join(root, 'examples/agent_trajectories.py'), '--mode', 'online',
+        '--config', join(directory, 'data/connection.json'), '--pause', '--output', directory]);
+    const run = await waitForLine(example.lines, 'Run ID: ');
+    await waitForLine(example.lines, 'Step 3 pending.');
+    browser = await chromium.launch({headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE});
+    page = await browser.newPage({viewport: {width: 1280, height: 840}});
+    const errors = [], media = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('request', req => { if (req.url().includes('/content?')) media.push(req.url()); });
+    const url = new URL(origin);
+    url.search = new URLSearchParams({view: 'run', project: 'backprop/backprop-examples', run, tab: 'trajectories'});
+    await page.goto(url.href);
+    const low = page.getByRole('button', {name: 'stale-snapshot 0', exact: true});
+    await low.waitFor();
+    assert.equal(media.length, 0, 'Browsing fetched a transcript body');
+    await low.click();
+    const east = page.locator('[data-view-key="east"]');
+    await east.getByText('Pending', {exact: true}).waitFor();
+    await east.getByText('Arguments', {exact: true}).focus();
+    await page.keyboard.press('Enter');
+    assert.match(await east.innerText(), /2026-04-17/);
+    const scroll = page.locator('.traj-scroll');
+    await scroll.evaluate(node => { node.scrollTop = node.scrollHeight; });
+    example.child.stdin.write('\n');
+    await waitForLine(example.lines, 'Step 6 pending.');
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.locator('[data-atif-step="6"]').waitFor({state: 'attached'});
+    assert(await scroll.evaluate(n => Math.abs(n.scrollHeight - n.clientHeight - n.scrollTop) < 5));
+    const output = east.getByText('Output', {exact: true});
+    await output.focus();
+    await page.keyboard.press('Space');
+    assert.match(await east.innerText(), /"units": 51/);
+    assert.match(await east.innerText(), /"warehouse": "east"/);
+    await scroll.evaluate(node => {
+        node.scrollTop = node.querySelector('[data-atif-step="2"]').offsetTop - node.offsetTop;
+    });
+    await page.getByRole('button', {name: /Jump to latest/}).waitFor();
+    const position = await scroll.evaluate(node => node.scrollTop);
+    assert(position > 0);
+    await mkdir(dirname(screenshot), {recursive: true});
+    await page.locator('.traj-layout').screenshot({path: screenshot});
+    example.child.stdin.write('\n');
+    await waitForLine(example.lines, 'Results: ');
+    // Trigger the dashboard poll through its normal timer, keeping the reader focused.
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.getByRole('button', {name: 'Download ATIF'}).waitFor();
+    await page.locator('[data-atif-step="7"]').waitFor({state: 'attached'});
+    assert.equal(await scroll.evaluate(node => node.scrollTop), position);
+    assert(await output.evaluate(node => node === document.activeElement && node.parentElement.open));
+    assert(await east.getByText('Arguments', {exact: true}).evaluate(node => node.parentElement.open));
+    await page.getByRole('button', {name: /Jump to latest/}).click();
+    assert(await scroll.evaluate(n => Math.abs(n.scrollHeight - n.clientHeight - n.scrollTop) < 5));
+    await page.locator('[data-step-link="3"]').click();
+    assert.equal(new URL(page.url()).searchParams.get('step'), '3');
+    await page.reload();
+    await page.waitForFunction(() => document.activeElement?.dataset.stepLink === '3');
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', {name: 'Download ATIF'}).click();
+    const doc = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+    assert.equal(doc.schema_version, 'ATIF-v1.8');
+    assert.equal(doc.steps.length, 7);
+    assert.equal(doc.steps[2].observation.results[0].source_call_id, 'west');
+    await page.getByLabel('Show tools').uncheck();
+    assert.equal(await east.isVisible(), false);
+    await page.getByLabel('Show tools').check();
+    await page.getByRole('button', {name: 'current-snapshot 1', exact: true}).click();
+    await page.getByText('The two warehouses held 84 units.').waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('step'), null);
+    await page.getByRole('button', {name: 'Artifacts', exact: true}).last().click();
+    await page.getByRole('button', {name: 'Open trajectory'}).click();
+    await page.getByText('The two warehouses held 84 units.').waitFor();
+    assert.deepEqual(errors, []);
+    console.log('PASS: lazy browsing, pending calls, live reader state, deep links, download, sibling and artifact navigation');
+} catch (error) {
+    if (page) console.error(await page.locator('body').innerText());
+    throw error;
+} finally {
+    await browser?.close();
+    for (const child of children) child.kill();
+    await rm(directory, {recursive: true, force: true});
+}

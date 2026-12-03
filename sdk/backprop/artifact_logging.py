@@ -7,6 +7,7 @@ is still the separate upsert/finish path. Main callers: Run.log_artifact/model.
 """
 import copy
 import json
+from pathlib import Path
 import uuid
 import os
 import re
@@ -85,6 +86,13 @@ def log_artifact(run, artifact_or_path, name=None, type=None, aliases=None, tags
     validate_output(artifact, run)
     if artifact._logged:
         return relog(run, artifact, aliases, tags)
+    for entry in artifact._entries.values():
+        if Path(entry.path).name == "trajectory.json" and entry.local_path:
+            from .trajectories import validate_document
+            try:
+                validate_document(json.loads(Path(entry.local_path).read_bytes()))
+            except ValueError as error:
+                raise ValueError(f"{entry.path}: {error}") from error
     from .artifact_incremental_logging import inherit_visible_base
     inherit_visible_base(artifact, run)
     return artifact._log_to_run(run, aliases=aliases, tags=tags)
