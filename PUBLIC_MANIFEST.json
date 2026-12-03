@@ -164,8 +164,8 @@
     },
     {
       "path": "backend/dashboard_assets.json",
-      "bytes": 2060,
-      "sha256": "748e79a4f924ec090829babad6c5478c88a0796437b827bc4a2e53b82c3ed873"
+      "bytes": 2074,
+      "sha256": "981166d2fce009e9c2216b7fffbaf6ed1a6c420eb2c2a59205a25a816b450f9a"
     },
     {
       "path": "backend/foundry/README.md",
@@ -2649,8 +2649,8 @@
     },
     {
       "path": "tests/test_deploy.py",
-      "bytes": 22682,
-      "sha256": "12b877eda5b3102e567f17e7db6ee011d756c3b7705a3941106df1b861ee2683"
+      "bytes": 22773,
+      "sha256": "3ad31aa2907b8fb55e0d25c65b9f212de5661ebf3348ca15f60542b1e353cfee"
     },
     {
       "path": "tests/test_deployment_config.py",
@@ -3669,8 +3669,8 @@
     },
     {
       "path": "tests/test_trajectories.mjs",
-      "bytes": 3948,
-      "sha256": "f4e84f8a489749ded096b5ea6a53783adca06a7664c7b2f171652bb7373ba77a"
+      "bytes": 3981,
+      "sha256": "9890c1d83ab01a8c1bd085a60b824a07a751ae28a3202659ccabb586e53b3d53"
     },
     {
       "path": "tests/test_trajectories.py",
@@ -3846,6 +3846,11 @@
       "path": "web/atif-schema.json",
       "bytes": 6355,
       "sha256": "b695432668c71bc551e1e5b2eee6129cdd4765c559be77002d64812cd661d78d"
+    },
+    {
+      "path": "web/atif.mjs",
+      "bytes": 4434,
+      "sha256": "bd6ebc8bed0fba5c91cf390904f88a507733f0003e27535a2ed88caf8fa9d83a"
     },
     {
       "path": "web/auth.js",
@@ -4144,8 +4149,8 @@
     },
     {
       "path": "web/trajectories.mjs",
-      "bytes": 9092,
-      "sha256": "5e462601af98148daba35378ba23f939f5ba328f8c7eeb7e9586f4491ac2c07c"
+      "bytes": 4922,
+      "sha256": "fca3d0e45c48fa8def07ac54b4490a1682cfc7059627397ac5e13465c57494ba"
     },
     {
       "path": "web/trajectory-view.mjs",

@@ -10,6 +10,7 @@
   "asia_110m.json",
   "asia_50m.json",
   "atif-schema.json",
+  "atif.mjs",
   "auth.js",
   "backends/connection.js",
   "backends/foundry.js",

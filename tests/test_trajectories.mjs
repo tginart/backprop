@@ -2,7 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeEvents} from '../web/model.mjs';
-import {indexTrajectories, loadTrajectory, matchCalls, validateTrajectory} from '../web/trajectories.mjs';
+import {indexTrajectories, loadTrajectory, matchCalls} from '../web/trajectories.mjs';
+
+import {validateTrajectory} from '../web/atif.mjs';
 
 const header = {schema_version: 'ATIF-v1.8', agent: {name: 'counter', version: '1'}};
 const calls = ['a','b','c'].map(id => ({tool_call_id: id, function_name: 'get', arguments: {id}}));
