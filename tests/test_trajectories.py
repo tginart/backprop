@@ -30,6 +30,10 @@ class TrajectoryTests(unittest.TestCase):
             with backprop.init(project="atif-test", dir=root, mode="offline",
                                settings=backprop.Settings(console="off", disable_git=True,
                                                           x_disable_stats=True)) as run:
+                bad_path = Path(root, "trajectory.json")
+                bad_path.write_text(json.dumps({**doc, "extra": {"score": float("nan")}}))
+                with self.assertRaisesRegex(ValueError, "trajectory.extra.score"):
+                    run.log_artifact(bad_path)
                 run.log_trajectory(path)
                 path.write_bytes(b"changed")
                 live = run.start_trajectory(agent=agent, header=header, rollout_id="live")

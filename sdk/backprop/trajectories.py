@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import datetime
 from functools import lru_cache
 import json
+from math import isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import uuid4
@@ -85,6 +86,8 @@ class Trajectory:
         """
         with self._run._lock:
             number = len(self._steps) + 1
+            if not isinstance(step, dict):
+                raise ValueError(f"step {number} must be a JSON object")
             step = {"step_id": number, **step}
             calls = _validate_step(step, number)
             file = self._write("step", step, step_id=number)
@@ -141,11 +144,22 @@ class Trajectory:
         if self._closed:
             raise ValueError("Trajectory has finished")
         self._run._check()
-        content = json.dumps(data, separators=(",", ":"), allow_nan=False).encode()
+        try:
+            content = json.dumps(data, separators=(",", ":"), allow_nan=False).encode()
+        except (ValueError, TypeError) as error:
+            _check_finite_numbers(data, f"{kind} {fields.get('step_id', '')}".strip())
+            raise ValueError(f"Invalid ATIF {kind}: {error}") from error
         file = self._run._journal.stage_file(None, data=content, name="trajectory.json")
         self._run._emit("trajectory", {"rollout_id": self.rollout_id, "kind": kind,
                                        "file": file, **fields})
         return file
+
+
+def validate_file(path: Path) -> None:
+    """Check the immutable file snapshot, including numeric extension values."""
+    doc = json.loads(path.read_bytes())
+    _check_finite_numbers(doc, "trajectory")
+    validate_document(doc)
 
 
 def validate_document(doc: dict, *, live: bool = False) -> None:
@@ -232,3 +246,15 @@ def _validate_result(result: dict, ids: set[str], path: str) -> None:
     for index, ref in enumerate(refs):
         if not (ref.get("trajectory_id") or ref.get("trajectory_path")):
             raise ValueError(f"{path}.subagent_trajectory_ref[{index}] requires trajectory_id or trajectory_path")
+
+
+def _check_finite_numbers(value: object, path: str) -> None:
+    """Reject non-finite numbers at their JSON path, including inside extra."""
+    if isinstance(value, float) and not isfinite(value):
+        raise ValueError(f"{path} must be a finite JSON number")
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _check_finite_numbers(item, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            _check_finite_numbers(item, f"{path}[{index}]")

@@ -7,6 +7,7 @@
  */
 import { smoothSeries } from './smoothing.mjs';
 import { incompleteWriters } from './history-completeness.mjs';
+import {identifyTrajectoryFiles} from './trajectories.mjs';
 import { contributorArtifacts, contributionKey } from './artifact-lineage.mjs';
 import { TensorBoardHistory } from './tensorboard-replay.mjs';
 import { orderGroupRows, groupedSummaries, applyGroupSummary } from './tensorboard-summary.mjs';
@@ -243,6 +244,7 @@ export function normalizeEvents(input) {
       for (const alias of p.alias_add || []) aliases.set(JSON.stringify([scope, alias]), identity);
     }
   }
+  for (const run of runs.values()) identifyTrajectoryFiles(run);
   for (const run of runs.values()) for (const artifact of run.artifacts) {
     const identity = JSON.stringify([run.entity, run.project, artifact.artifact_id]);
     Object.assign(artifact, overlays.get(identity) || {});

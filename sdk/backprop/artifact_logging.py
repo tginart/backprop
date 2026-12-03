@@ -88,9 +88,9 @@ def log_artifact(run, artifact_or_path, name=None, type=None, aliases=None, tags
         return relog(run, artifact, aliases, tags)
     for entry in artifact._entries.values():
         if Path(entry.path).name == "trajectory.json" and entry.local_path:
-            from .trajectories import validate_document
+            from .trajectories import validate_file
             try:
-                validate_document(json.loads(Path(entry.local_path).read_bytes()))
+                validate_file(Path(entry.local_path))
             except ValueError as error:
                 raise ValueError(f"{entry.path}: {error}") from error
     from .artifact_incremental_logging import inherit_visible_base

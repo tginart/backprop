@@ -684,8 +684,8 @@
     },
     {
       "path": "sdk/backprop/artifact_logging.py",
-      "bytes": 9480,
-      "sha256": "b74f40c6b25291c28815a207d6687a48e675f68e7430b36a1bbe05720e8a3123"
+      "bytes": 9447,
+      "sha256": "8b8d1ff51b45f185cc0028408990c0bce4fde74fd18807dac45ebda187718442"
     },
     {
       "path": "sdk/backprop/artifact_operations.py",
@@ -1499,8 +1499,8 @@
     },
     {
       "path": "sdk/backprop/trajectories.py",
-      "bytes": 10427,
-      "sha256": "e5a286a2abfdbcd4cfe1ae30cba3cfb4662b3bb875f274f18d3f0c87e86fa06f"
+      "bytes": 11562,
+      "sha256": "9a3a6947a98b3d2001c0f1761d913fb86dea3cc0310e6b0889c79580ce34cabc"
     },
     {
       "path": "sdk/backprop/transport.py",
@@ -3669,13 +3669,13 @@
     },
     {
       "path": "tests/test_trajectories.mjs",
-      "bytes": 2973,
-      "sha256": "425013674985fd5b0a68e4631a59dd691df8b5ce9b20e3bebbbc83d5467abf79"
+      "bytes": 3948,
+      "sha256": "f4e84f8a489749ded096b5ea6a53783adca06a7664c7b2f171652bb7373ba77a"
     },
     {
       "path": "tests/test_trajectories.py",
-      "bytes": 4489,
-      "sha256": "c661a4c30bc4133ef4cf1f0d29450825e382d488b4f9d18fc4138218806f6f22"
+      "bytes": 4767,
+      "sha256": "c4b0d3489195c9dc26f7dbd71583e61d644fd50d042742b5b2b97511eafa6515"
     },
     {
       "path": "tests/test_unsupported_surface.py",
@@ -3819,8 +3819,8 @@
     },
     {
       "path": "web/app.mjs",
-      "bytes": 162276,
-      "sha256": "8f8783ed3d9ae55492d8f919ffe8c3625af897a1b84f03e76be4690926bb79c8"
+      "bytes": 162238,
+      "sha256": "4a93eccb71d1343de2f452316b33335e6d6399dac2dbfcd9ec659a6d23d20893"
     },
     {
       "path": "web/artifact-collections.mjs",
@@ -3954,8 +3954,8 @@
     },
     {
       "path": "web/model.mjs",
-      "bytes": 36411,
-      "sha256": "45f7e51dff8eaf99670766c1e12434ac81118fafde4c8f443aba82b83d57b167"
+      "bytes": 36536,
+      "sha256": "97da3e3943f32832817bbdaa3538a94dfa0a1ac0d34a307981b7f458487558bd"
     },
     {
       "path": "web/network.mjs",
@@ -4144,8 +4144,8 @@
     },
     {
       "path": "web/trajectories.mjs",
-      "bytes": 8434,
-      "sha256": "ec5d8bc9be1a50ba1380573e54f0234a2c2228e0fc96763fa679f74f80bd4435"
+      "bytes": 9092,
+      "sha256": "5e462601af98148daba35378ba23f939f5ba328f8c7eeb7e9586f4491ac2c07c"
     },
     {
       "path": "web/trajectory-view.mjs",

@@ -46,3 +46,19 @@ test('raw artifacts identify malformed data before rendering', () => {
     assert.throws(() => validateTrajectory({...doc, steps: [{...step, tool_calls: [{}]}]}), /tool_call_id/);
     assert.throws(() => validateTrajectory({...doc, steps: [{...step, step_id: 2}]}), /step_id/);
 });
+
+test('artifact metadata edits and ID collisions preserve independently openable files', () => {
+    const base = {timestamp: '2026-04-18T00:00:00Z', project: 'p', run_id: 'r'};
+    const artifact = {artifact_id: 'immutable', name: 'inventory', version: 'v0',
+        metadata: {trajectory: {rollout_id: 'sample'}}, files: [{name: 'trajectory.json'}]};
+    const events = [
+        {type: 'artifact', payload: artifact},
+        {type: 'artifact_update', payload: {artifact_id: 'immutable', values: {metadata: {}}}},
+    ].map((record, i) => ({...base, ...record, event_id: String(i)}));
+    assert(indexTrajectories(normalizeEvents(events).runs[0]).has('sample'));
+    events.push({...base, event_id: 'live', type: 'trajectory',
+        payload: {kind: 'step', rollout_id: 'sample', step_id: 1, file: 'step'}});
+    const index = indexTrajectories(normalizeEvents(events).runs[0]);
+    assert.equal(index.size, 2);
+    assert.equal(index.get('sample').steps.length, 1);
+});

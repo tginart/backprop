@@ -6,15 +6,29 @@
 import schema from './atif-schema.json' with {type: 'json'};
 
 export function isTrajectoryFile(file) {
-    return !file._backprop_external_reference && file.name?.split('/').at(-1) === 'trajectory.json';
+    return typeof file?.name === 'string' && !file._backprop_external_reference
+        && file.name.split('/').at(-1) === 'trajectory.json';
 }
 
-export function artifactRolloutId(artifact, file) {
-    if (artifact.files.filter(isTrajectoryFile).length === 1 && artifact.metadata?.trajectory?.rollout_id) {
-        return artifact.metadata.trajectory.rollout_id;
+/** Purpose: Assign stable links before mutable artifact metadata edits apply.
+ * Input: A run's immutable manifests and live rollout IDs.
+ * Output: A run-local rollout ID on each recognized file descriptor.
+ */
+export function identifyTrajectoryFiles(run) {
+    const used = new Set(run.trajectoryParts?.map(p => p.rollout_id));
+    for (const artifact of run.artifacts) {
+        const files = artifact.files.filter(isTrajectoryFile);
+        for (const file of files) {
+            const preferred = artifact.metadata?.trajectory?.rollout_id;
+            const fallback = [artifact.artifact_id || artifact.name,
+                artifact.version ?? artifact.digest, file.name].map(encodeURIComponent).join('/');
+            let id = files.length === 1 && typeof preferred === 'string' && preferred ? preferred : fallback;
+            if (used.has(id)) id = fallback;
+            while (used.has(id)) id = 'artifact/' + id;
+            file.rolloutId = id;
+            used.add(id);
+        }
     }
-    return [artifact.artifact_id || artifact.name, artifact.version || artifact.digest,
-        file.name].map(encodeURIComponent).join('/');
 }
 
 /** Purpose: Group immutable references without opening transcript files.
@@ -25,7 +39,7 @@ export function indexTrajectories(run) {
     const index = new Map();
     for (const artifact of run.artifacts) {
         for (const file of artifact.files.filter(isTrajectoryFile)) {
-            const id = artifactRolloutId(artifact, file);
+            const id = file.rolloutId;
             index.set(id, {id, metadata: artifact.metadata?.trajectory || artifact.metadata || {},
                 file, finished: true, label: artifact.metadata?.trajectory?.rollout_id || artifact.name});
         }
