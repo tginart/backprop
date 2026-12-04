@@ -148,3 +148,19 @@ test('recorded text and arbitrary object properties never become trusted HTML', 
   assert.doesNotMatch(page(runs, {collection:collection.key, tab:'metadata'}), /<img/);
   assert.doesNotMatch(renderProjectOverview({project:{name:'<project>', total_compute:{html:'<img onerror="fail">'}}, runs:[], icon, date}), /<img/);
 });
+
+test('a project containing only trajectories starts with one browse action and preserves raw collection links', () => {
+    const artifacts = Array.from({length: 24}, (_, i) => manifest('v0', {
+        name: `trajectory-${i}`, artifact_id: `id-${i}`, artifact_type: 'trajectory',
+        metadata: {trajectory: {rollout_id: `sample-${i}`}},
+    }));
+    const runs = [run('evaluation', {artifacts})];
+    assert.doesNotMatch(page(runs, {}), /data-artifact-collection=/);
+    assert.match(page(runs, {}), /Browse 24 trajectory collections/);
+    const catalog = {catalog:'trajectories'};
+    assert.equal([...page(runs, catalog).matchAll(/data-artifact-collection=/g)].length, 10);
+    assert.equal([...page(runs, catalog, {page:2}).matchAll(/data-artifact-collection=/g)].length, 4);
+    assert.match(page(runs, catalog, {search:'sample-22'}), /<strong>sample-22<\/strong>/);
+    const last = artifactCollections(runs).at(-1);
+    assert.match(page(runs, {collection:last.key}), /aria-current="true"/);
+});

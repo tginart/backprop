@@ -20,7 +20,7 @@ import {createWorkspaceSession,workspaceSaveLabel} from './workspace-session.mjs
 import {captureViewState,restoreViewState,createRefreshRenderer} from './view-state.mjs';
 import {isTrajectoryFile} from './trajectories.mjs';
 import {createTrajectoryViewer} from './trajectory-view.mjs';
-import {renderProjectOverview,renderProjectArtifacts} from './project-pages.mjs';
+import {artifactCollections,renderProjectOverview,renderProjectArtifacts} from './project-pages.mjs';
 import {renderRunComparer} from './run-comparer.mjs';
 import {chartDefaultsFields,readChartDefaults} from './chart-defaults.mjs';
 import { COLORS, normalizeEvents, metricKeys, seriesFor, tableAtStep, formatNumber as f, escapeHtml as e, finite, flatten, csv, projectKey, isRich, loggedValues, valueAtKey, definitionFor } from './model.mjs';
@@ -88,6 +88,7 @@ const controlDialog = document.querySelector('#control-dialog');
 let preferences = {};
 try { preferences = JSON.parse(localStorage.getItem(EXPLORATION_STORAGE_KEY) || '{}'); } catch { /* Invalid local preferences never invalidate server data. */ }
 let preferenceError = '';
+const artifactCatalogs = new WeakMap();
 let model = { runs: [], projects: [], issues: [], eventCount: 0 };
 const state = { project: preferences.project || '', view: CUSTOM_WORKSPACES ? preferences.view || 'workspace' : 'workspace', selected: new Set(), hiddenRuns: new Set(preferences.hiddenRuns || []),
   search: preferences.search || '', status: preferences.status || '', group: preferences.group || '', metricSearch: preferences.metricSearch || '', metricRegex: preferences.metricRegex || false, xAxis: preferences.xAxis || 'defined', smoothing: preferences.smoothing || 0,
@@ -104,7 +105,7 @@ state.workspaceLayouts = new Map(preferences.workspaceLayouts || []);
 state.namedViews = new Map(preferences.namedViews || []);
 state.activeViews = new Map(preferences.activeViews || []);
 state.personalViews = new Map(preferences.personalViews || []);
-state.artifactSearch='';state.artifactSelection={};
+state.artifactSearch='';state.artifactSelection={};state.artifactPage=null;
 const chartRegistry = new Map();
 const expandedChartEntries = new WeakMap();
 const mediaRegistry = new Map();
@@ -219,7 +220,7 @@ function updateLink(push = false) {
     if (run && state.runTab === 'trajectories' && state[key]) url.searchParams.set(key, state[key]);
     else url.searchParams.delete(key);
   }
-  for(const key of ['collection','version','artifactTab'])url.searchParams.delete(key);
+  for(const key of ['collection','version','artifactTab','catalog'])url.searchParams.delete(key);
   if(state.view==='artifacts')for(const [key,value] of Object.entries(state.artifactSelection))if(value)url.searchParams.set(key==='tab'?'artifactTab':key,value);
   url.searchParams.set('view', state.view);
   if(CUSTOM_WORKSPACES)url.searchParams.set('nw',state.activeViews.get(state.project) || 'personal');
@@ -373,7 +374,18 @@ function renderMain() {
   const warning = `${state.error ? `<div class="notice error">${icon('info')}<span>${e(state.error)}${state.fetchedAt ? ` Showing data last loaded ${e(age(state.fetchedAt))}.` : ''}</span><button class="btn small" data-action="refresh">Retry</button></div>` : ''}${preferenceError ? `<div class="notice error" role="alert">${e(preferenceError)}</div>` : ''}${state.warning ? `<div class="notice">${icon('info')}<span>${e(state.warning)}</span></div>` : ''}${projectIssues.length ? `<div class="notice">${icon('info')}<span>${e(projectIssues.join(' '))}</span></div>` : ''}`;
   if (state.view === 'setup') return intro + warning + renderSetup();
   if(state.view==='overview' && project)return intro+warning+renderProjectOverview({project,runs,icon,date:fullDate});
-  if(state.view==='artifacts')return intro+warning+renderProjectArtifacts({runs,selection:state.artifactSelection,search:state.artifactSearch,icon,date:fullDate,renderFiles:renderRunFiles});
+  if (state.view === 'artifacts') {
+    let artifactCatalog = artifactCatalogs.get(model);
+    if (artifactCatalog?.project !== state.project) {
+      artifactCatalog = {project:state.project, collections:artifactCollections(runs)};
+      artifactCatalogs.set(model, artifactCatalog);
+    }
+    return intro + warning + renderProjectArtifacts({
+      runs, collections:artifactCatalog.collections, selection:state.artifactSelection,
+      search:state.artifactSearch, page:state.artifactPage, icon, date:fullDate,
+      renderFiles:(run, mode) => renderRunFiles(run, mode, {singleVersion:true}),
+    });
+  }
   if (!model.runs.length) return intro + warning + `<div class="empty">${icon('pulse')}<h2>Your next experiment starts here.</h2><p>Connect the Backprop Python SDK and log your first run. Metrics will appear here as they arrive in the backend.</p><button class="btn primary" data-view="setup">${icon('code')} Connect your code</button><p>Already logging? Use Refresh to load the latest data.</p></div>`;
 
   if (state.view === 'run') return renderWorkspaceHeading() + warning + renderRunPage();
@@ -1069,11 +1081,23 @@ function renderArtifactInputs(run) {
   return `<section class="artifact-card input-artifacts"><header><h3>Input artifacts</h3><span class="tag">${inputs.size}</span></header><p class="dim">Artifacts used by this run.</p><div class="table-wrap"><table><thead><tr><th>Name</th><th>Type</th><th>Version</th><th>Source</th></tr></thead><tbody>${[...inputs.values()].map(item => {const version=typeof item.version==='number'?`v${item.version}`:item.version || '',name=item.name || item.artifact_id || 'Unidentified artifact';return `<tr><td title="${e(item.qualified_name || name)}">${e(version && name.endsWith(':'+version)?name.slice(0,-(version.length+1)):name)}</td><td>${e(item.artifact_type || 'artifact')}</td><td><span class="badge artifact-version" title="${e(version)}">${e(version || 'Not recorded')}</span></td><td>${e([item.source_entity ?? run.entity, item.source_project ?? run.project].filter(Boolean).join('/'))}</td></tr>`;}).join('')}</tbody></table></div></section>`;
 }
 
-function renderRunFiles(run, mode = "both") {
+function renderRunFiles(run, mode = "both", {singleVersion = false} = {}) {
   const filesTable = (files, artifact) => `<div class="table-wrap"><table><thead><tr><th>File</th><th>Size</th><th>Integrity</th><th></th></tr></thead><tbody>${files.map(file => { const id = `file-${++mediaSequence}`; mediaRegistry.set(id, file); if(file._backprop_external_reference)return `<tr><td class="mono">${e(file.name || file.path)}<code class="external-reference-uri">${e(file.uri || file.ref || '')}</code></td><td>${file.size===undefined?'Unknown':`${f(file.size/1024)} KB`}</td><td class="dim">Provider reference</td><td>Use the Python SDK with provider credentials.</td></tr>`; if (artifact && isArtifactTable(file)) artifactTableRegistry.set(id, { artifact, path: file.name }); return `<tr><td class="mono">${e(file.name || file.path)}</td><td>${file.size===undefined?'Unknown':`${f(file.size / 1024)} KB`}</td><td class="mono dim" title="${e(file.sha256 || file.digest || '')}">${e((file.sha256 || file.digest || '').slice(0, 12) || 'Not recorded')}</td><td class="file-actions">${artifact && isTrajectoryFile(file) ? `<button class="btn small" data-trajectory-run="${e(run.key)}" data-trajectory-id="${e(file.rolloutId)}">Open trajectory</button>` : ''}${artifact && isArtifactTable(file) ? `<button class="btn small" data-artifact-table="${id}">${icon('data')} Open table</button>` : ''}<button class="btn small" data-download-file="${id}">${icon('download')} Download</button></td></tr>`; }).join('')}</tbody></table></div>`;
   const pending = (run.pending_artifacts || []).length ? `<section class="artifact-card"><h3>Pending artifact contributions</h3><p class="dim">These uploaded parts have not appeared in a finalized manifest. Other writers may still be uploading.</p>${run.pending_artifacts.map(part => `<p><span class="tag">Incomplete</span> ${e(part.manifest.name)} · ${e(part.distributed_id)} · ${part.manifest.files?.length || 0} files</p>`).join('')}</section>` : '';
-  const artifacts = run.artifacts.map(artifact => `<section class="artifact-card"><header><h3>${e(artifact.name)}</h3><span class="tag">${e(artifact.artifact_type || 'artifact')}</span>${artifact.version !== undefined ? `<span class="badge artifact-version" title="${e(artifact.version)}">${e(typeof artifact.version === 'number' ? `v${artifact.version}` : artifact.version)}</span>` : ''}<span class="dim">${e(artifact.state || '')}</span></header>${artifact.aliases?.length ? `<p>${artifact.aliases.map(alias => `<span class="tag artifact-alias" title="${e(alias === '' ? 'Empty alias' : alias)}">${e(alias === '' ? '""' : alias)}</span>`).join(' ')}</p>` : ''}${artifact.description ? `<p class="artifact-description">${e(artifact.description)}</p>` : ''}<div class="artifact-meta"><span>${artifact.files?.length || 0} files</span><span>${e(fullDate(artifact.timestamp))}</span>${artifact.digest ? `<span class="mono" title="${e(artifact.digest)}">Digest ${e(artifact.digest.slice(0, 16))}</span>` : ''}</div>${filesTable(artifact.files || [], artifact)}${artifact.metadata && Object.keys(artifact.metadata).length ? `<details class="chart-table-disclosure"><summary>Artifact metadata</summary><pre class="json-view">${e(JSON.stringify(artifact.metadata, null, 2))}</pre></details>` : ''}</section>`).join('');
-  return (mode !== 'artifacts' && run.files.length ? `<section class="artifact-card"><header><h3>Run files</h3><span class="tag">${run.files.length}</span></header>${filesTable(run.files)}</section>` : '') + (mode !== 'files' ? renderArtifactInputs(run) + pending + artifacts : '') || `<div class="empty"><h2>No ${mode === 'artifacts' ? 'artifacts' : 'files'} logged.</h2><p>${mode === 'artifacts' ? 'Immutable artifact manifests appear here.' : 'Files saved to this run appear here.'}</p></div>`;
+  const manifests = [], trajectoryFiles = [];
+  for (const artifact of mode === 'files' ? [] : run.artifacts) {
+    const files = artifact.files || [];
+    if (!singleVersion && artifact.artifact_type === 'trajectory' && files.length && files.every(isTrajectoryFile)) {
+      for (const file of files) trajectoryFiles.push(file);
+    } else manifests.push(artifact);
+  }
+  const single = trajectoryFiles.length === 1;
+  const browse = trajectoryFiles.length ? `<section class="artifact-card trajectory-shortcut"><h3>Trajectories</h3>
+    <span>${trajectoryFiles.length.toLocaleString()} imported</span>
+    <button class="btn small" data-trajectory-run="${e(run.key)}" data-trajectory-id="${e(single ? trajectoryFiles[0].rolloutId : '')}">
+    ${single ? 'Open trajectory' : 'Browse trajectories'}</button></section>` : '';
+  const artifacts = manifests.map(artifact => `<section class="artifact-card"><header><h3>${e(artifact.name)}</h3><span class="tag">${e(artifact.artifact_type || 'artifact')}</span>${artifact.version !== undefined ? `<span class="badge artifact-version" title="${e(artifact.version)}">${e(typeof artifact.version === 'number' ? `v${artifact.version}` : artifact.version)}</span>` : ''}<span class="dim">${e(artifact.state || '')}</span></header>${artifact.aliases?.length ? `<p>${artifact.aliases.map(alias => `<span class="tag artifact-alias" title="${e(alias === '' ? 'Empty alias' : alias)}">${e(alias === '' ? '""' : alias)}</span>`).join(' ')}</p>` : ''}${artifact.description ? `<p class="artifact-description">${e(artifact.description)}</p>` : ''}<div class="artifact-meta"><span>${artifact.files?.length || 0} files</span><span>${e(fullDate(artifact.timestamp))}</span>${artifact.digest ? `<span class="mono" title="${e(artifact.digest)}">Digest ${e(artifact.digest.slice(0, 16))}</span>` : ''}</div>${filesTable(artifact.files || [], artifact)}${artifact.metadata && Object.keys(artifact.metadata).length ? `<details class="chart-table-disclosure"><summary>Artifact metadata</summary><pre class="json-view">${e(JSON.stringify(artifact.metadata, null, 2))}</pre></details>` : ''}</section>`).join('');
+  return (mode !== 'artifacts' && run.files.length ? `<section class="artifact-card"><header><h3>Run files</h3><span class="tag">${run.files.length}</span></header>${filesTable(run.files)}</section>` : '') + (mode !== 'files' ? browse + renderArtifactInputs(run) + pending + artifacts : '') || `<div class="empty"><h2>No ${mode === 'artifacts' ? 'artifacts' : 'files'} logged.</h2><p>${mode === 'artifacts' ? 'Immutable artifact manifests appear here.' : 'Files saved to this run appear here.'}</p></div>`;
 }
 
 const chartRuns = () => state.view === 'run' ? projectRuns().filter(run=>run.key===state.runKey) : visibleRuns();
@@ -1128,7 +1152,7 @@ async function refresh({ refreshArchive = false } = {}) {
       const runId = new URLSearchParams(location.search).get('run'), linked = projectRuns().find(run => run.id === runId);
       if (linked && new URLSearchParams(location.search).get('view') !== 'run') { state.runKey=linked.key;state.runTab='charts';state.view='run'; }
       const linkedView = new URLSearchParams(location.search).get('view');
-      state.artifactSelection=Object.fromEntries(['collection','version','artifactTab'].filter(key=>new URLSearchParams(location.search).has(key)).map(key=>[key==='artifactTab'?'tab':key,new URLSearchParams(location.search).get(key)]));
+      state.artifactSelection=Object.fromEntries(['collection','version','artifactTab','catalog'].filter(key=>new URLSearchParams(location.search).has(key)).map(key=>[key==='artifactTab'?'tab':key,new URLSearchParams(location.search).get(key)]));
       if (['overview','artifacts','workspace', 'runs', 'compare', 'data', 'setup','run'].includes(linkedView)) state.view = linkedView;
       if (linked && linkedView==='run') {state.runKey=linked.key;const tab=new URLSearchParams(location.search).get('tab');state.runTab=RUN_TABS.some(([key])=>key===tab)?tab:'charts';}
       state.rollout = new URLSearchParams(location.search).get('rollout') || '';
@@ -1190,6 +1214,14 @@ document.addEventListener('click', async event => {
       return;
     }
     if (target.dataset.selectRollout) { selectRollout(target.dataset.selectRollout); return; }
+    if (target.dataset.artifactScope) {
+      state.artifactSelection = {catalog:target.dataset.artifactScope};
+      state.artifactSearch = ''; state.artifactPage = null;
+      updateLink(true); render(); return;
+    }
+    if (target.dataset.artifactPage !== undefined) {
+      state.artifactPage = Number(target.dataset.artifactPage); render(); return;
+    }
     if(target.dataset.artifactCollection){state.artifactSelection={collection:target.dataset.artifactCollection,tab:'version'};updateLink(true);render();return;}
     if(target.dataset.artifactTab){state.artifactSelection.tab=target.dataset.artifactTab;updateLink(true);render();return;}
     if (target.dataset.sectionMenu) {sectionMenu(target,target.dataset.sectionMenu);return;}
@@ -1318,7 +1350,8 @@ async function updateControl(event) {
   if (target.dataset.tableSearch) { const id = target.dataset.tableSearch, caret = target.selectionStart; tableFilters.set(id, target.value); state.tablePages.set(id, 0); persist(); refreshTableView(id); const node = [...document.querySelectorAll('[data-table-search]')].find(node => node.dataset.tableSearch === id); node?.focus({ preventScroll: true }); node?.setSelectionRange(caret, caret); return; }
   const key = target.dataset.state; if (!key) return;
   state[key] = target.type === 'checkbox' ? target.checked : ['smoothing', 'columns'].includes(key) ? Number(target.value) : target.value;
-  if (key === 'project') {if(state.view==='run')state.view='workspace';if(!CUSTOM_WORKSPACES){state.search='';state.status='';state.group='';state.metricSearch='';state.runColumns=null;state.zoom.clear();state.hiddenSeries.clear();state.richRun='';state.richType='';state.richSearch='';state.compareSearch='';}state.selected.clear();state.runPage=0;await openWorkspaceView(state.activeViews.get(state.project) || 'personal');return;}
+  if (key === 'artifactSearch') state.artifactPage = 0;
+  if (key === 'project') {state.artifactPage=null;state.artifactSearch='';state.artifactSelection={};if(state.view==='run')state.view='workspace';if(!CUSTOM_WORKSPACES){state.search='';state.status='';state.group='';state.metricSearch='';state.runColumns=null;state.zoom.clear();state.hiddenSeries.clear();state.richRun='';state.richType='';state.richSearch='';state.compareSearch='';}state.selected.clear();state.runPage=0;await openWorkspaceView(state.activeViews.get(state.project) || 'personal');return;}
   if (key === 'xAxis' || key === 'logScale') state.zoom.clear();
   if (key === 'search' || key === 'status' || key === 'group') state.runPage = 0;
   persist(); render();
@@ -1347,11 +1380,12 @@ document.addEventListener('keydown', event => {
 window.addEventListener('popstate',async()=>{
   const query=new URLSearchParams(location.search),project=model.projects.find(item=>item.id===query.get('project'));
   if(project)state.project=project.id;
+  state.artifactPage=null;state.artifactSearch='';
   state.view=['overview','artifacts','workspace','runs','compare','data','setup','run'].includes(query.get('view'))?query.get('view'):'workspace';
   state.rollout = query.get('rollout') || '';
   state.step = query.get('step') || '';
   if(state.view==='run'){state.runKey=projectRuns().find(run=>run.id===query.get('run'))?.key || '';state.runTab=query.get('tab') || 'charts';}
-  state.artifactSelection=Object.fromEntries(['collection','version','artifactTab'].filter(key=>query.has(key)).map(key=>[key==='artifactTab'?'tab':key,query.get(key)]));
+  state.artifactSelection=Object.fromEntries(['collection','version','artifactTab','catalog'].filter(key=>query.has(key)).map(key=>[key==='artifactTab'?'tab':key,query.get(key)]));
   await openWorkspaceView(query.get('nw') || 'personal');render();
 });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.live && !document.querySelector('dialog[open]')) refresh({ refreshArchive: true }); });

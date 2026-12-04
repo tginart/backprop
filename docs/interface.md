@@ -26,7 +26,7 @@ table. These are views of one project, not separate stores.
 
 Run visibility, filters and other exploration preferences belong to **this browser**.
 Custom panels, layout editing, named/shared workspaces, remote autosave and undo/redo
-are not available in 0.1.4.
+are not available in 0.1.5.
 
 ## Inspect logged values
 
@@ -70,13 +70,19 @@ constraints.
 
 ## Inspect a trajectory
 
+The project **Artifacts** page groups trajectory files behind a **Trajectories**
+filter. Search by rollout ID, producing run, batch, or prompt group. Each page
+shows up to ten matching collections.
+
 Open a run and select **Trajectories**, or choose **Open trajectory** beside a
 `trajectory.json` artifact file. The cards show the reward and completion status
 for each rollout of the same prompt, with the lowest recorded reward first.
 Select a card to read that sample. Use the batch and prompt group selectors
 to switch groups. Missing coordinates appear as **No batch** or **No prompt group**.
 
-The transcript loads when you select a rollout. Each user turn starts a section.
+Runs with more than eight rollouts have a searchable, paginated picker. Open the
+selected rollout name to switch samples or limit the results to its batch and
+prompt group. The transcript loads when you select a rollout. Each user turn starts a section.
 Select a step number to put a shareable link to that step in the address bar.
 Use **Show tools** to toggle tool rows throughout the transcript. Select **Input**
 beside a function name to reveal its arguments inline. Expand **Output** below
@@ -89,4 +95,4 @@ Live refresh follows new steps at the bottom. Scroll up to read an earlier
 turn and use **Jump to latest** to resume following it. **Download ATIF** saves
 the original imported file or the completed live rollout.
 
-![Backprop trajectory viewer](../assets/images/trajectories.png)
+![The run’s Trajectories tab with sample-02999 selected from 3,002 rollouts and its tool call expanded](../assets/images/run-trajectories.png)

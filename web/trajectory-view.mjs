@@ -7,6 +7,8 @@ import {escapeHtml as e} from './model.mjs';
 import {indexTrajectories, loadTrajectory, matchCalls} from './trajectories.mjs';
 import {captureViewState, restoreViewState} from './view-state.mjs';
 
+const ROLLOUT_PAGE_SIZE = 8;
+
 /** Render logged JSON with readable token colors. Escape every producer value. */
 function codeContent(value, {inline = false} = {}) {
     let text;
@@ -140,6 +142,51 @@ function rolloutList(index, selected) {
     </section>`;
 }
 
+/** Purpose: Bound the rows in a large run and search all its rollout metadata.
+ * Input: Reward-ordered rows, selection, search text, and page.
+ * Output: One page of matches and navigation controls. File bodies stay lazy.
+ */
+function rolloutMatches(rows, selected, picker) {
+    const query = picker.query.trim().toLowerCase();
+    const active = picker.sameGroup && rows.find(r => r.id === selected && r.metadata.prompt_group_id != null);
+    const candidates = active ? rows.filter(r =>
+        r.metadata.batch_id === active.metadata.batch_id && r.metadata.prompt_group_id === active.metadata.prompt_group_id) : rows;
+    const matches = query ? candidates.filter(r => {
+        const m = r.metadata;
+        return [r.id, r.label, m.batch_id, m.prompt_group_id, m.sample_index]
+            .some(value => String(value ?? '').toLowerCase().includes(query));
+    }) : candidates;
+    if (!matches.length) return '<p class="traj-note">No matching rollouts.</p>';
+    const index = matches.findIndex(r => r.id === selected);
+    const last = Math.floor((matches.length - 1) / ROLLOUT_PAGE_SIZE);
+    const page = Math.min(last, picker.page ?? Math.max(0, Math.floor(index / ROLLOUT_PAGE_SIZE)));
+    const offset = page * ROLLOUT_PAGE_SIZE;
+    const items = matches.slice(offset, offset + ROLLOUT_PAGE_SIZE).map(r => {
+        const m = r.metadata;
+        const context = [m.batch_id, m.prompt_group_id, m.sample_index == null ? null : `Sample ${m.sample_index}`]
+            .filter(value => value != null).join(' / ');
+        return `<button class="traj-match" data-select-rollout="${e(r.id)}" ${r.id === selected ? 'aria-current="true"' : ''}>
+            <span><strong>${e(r.label)}</strong>${context ? `<small>${e(context)}</small>` : ''}</span>
+            <span>Reward ${e(m.reward ?? '—')}</span></button>`;
+    }).join('');
+    return `<nav class="artifact-pager" aria-label="Rollout pages">
+        <button class="btn small" data-rollout-page="${page-1}" aria-label="Previous rollouts" ${page ? '' : 'disabled'}>‹</button>
+        <span>${offset+1}–${Math.min(offset+ROLLOUT_PAGE_SIZE,matches.length)} of ${matches.length.toLocaleString()}</span>
+        <button class="btn small" data-rollout-page="${page+1}" aria-label="Next rollouts" ${page < last ? '' : 'disabled'}>›</button></nav>
+        <div class="traj-match-list">${items}</div>`;
+}
+
+function rolloutPicker(rows, active, picker) {
+    return `<section class="traj-index"><details data-view-key="rollout-picker" ${active ? '' : 'open'}>
+        <summary><strong>${active ? e(active.label) : 'Choose a rollout'}</strong>
+            <span>${rows.length.toLocaleString()} rollouts</span></summary>
+        <input type="search" data-rollout-search aria-label="Search rollouts" placeholder="Search by rollout, batch, prompt group or sample"
+            value="${e(picker.query)}">
+        ${active && active.metadata.prompt_group_id != null ? `<label class="traj-same-group"><input type="checkbox" data-same-group ${picker.sameGroup ? 'checked' : ''}>Same batch and prompt group</label>` : ''}
+        <div class="traj-matches">${rolloutMatches(rows, active?.id, picker)}</div>
+        </details></section>`;
+}
+
 function stepCount(doc) {
     if (!doc) return '';
     return `${doc.steps.length} ${doc.steps.length === 1 ? 'step' : 'steps'}`;
@@ -150,7 +197,7 @@ function stepCount(doc) {
  * Output: Markup for the run page and a post-render hydration hook.
  */
 export function createTrajectoryViewer({read, registerDownload, selectRollout}) {
-    let current;
+    let current, picker;
     let showTools = true;
 
     function render(run, id, step) {
@@ -160,6 +207,9 @@ export function createTrajectoryViewer({read, registerDownload, selectRollout}) 
         if (current?.key !== key) current = {key, cache: new Map()};
         current.rollout = r;
         current.step = step;
+        if (!picker || picker.run !== run.key) picker = {run:run.key, query:'', page:null};
+        current.rows = index.size > ROLLOUT_PAGE_SIZE ? [...index.values()].sort((a, b) =>
+            (a.metadata.reward ?? Infinity) - (b.metadata.reward ?? Infinity)) : null;
         const body = r ? `<header class="traj-toolbar"><div class="traj-title">
                 <h2>Transcript</h2><span class="traj-step-count">${stepCount(current.doc)}</span>
                 ${r.metadata.training_step == null ? '' : `<span class="traj-training">Training step ${e(r.metadata.training_step)}</span>`}
@@ -171,7 +221,7 @@ export function createTrajectoryViewer({read, registerDownload, selectRollout}) 
             <button class="btn small traj-latest" hidden>Jump to latest ↓</button>`
             : `<p class="traj-note">${id ? 'This rollout is unavailable.' : 'Choose a rollout to inspect its transcript.'}</p>`;
         if (!index.size && !id) return '<div class="empty"><h2>No trajectories logged</h2><p>Record a rollout or log a trajectory.json artifact to see it here.</p></div>';
-        return `<div class="traj-layout">${rolloutList(index, id)}
+        return `<div class="traj-layout">${current.rows ? rolloutPicker(current.rows, r, picker) : rolloutList(index, id)}
             <section class="traj-reader" data-tools="${showTools}">${body}</section></div>`;
     }
 
@@ -181,10 +231,27 @@ export function createTrajectoryViewer({read, registerDownload, selectRollout}) 
         for (const scope of root.querySelectorAll('[data-rollout-scope]')) {
             scope.onchange = () => selectRollout(scope.value);
         }
+        const search = root.querySelector('[data-rollout-search]');
+        if (search) {
+            const matches = root.querySelector('.traj-matches');
+            const redraw = () => { matches.innerHTML = rolloutMatches(current.rows, current.rollout?.id, picker); };
+            search.oninput = () => { picker.query = search.value; picker.page = 0; redraw(); };
+            const group = root.querySelector('[data-same-group]');
+            if (group) group.onchange = () => { picker.sameGroup = group.checked; picker.page = 0; redraw(); };
+            matches.onclick = event => {
+                const button = event.target.closest('[data-rollout-page]');
+                if (!button || button.disabled) return;
+                picker.page = Number(button.dataset.rolloutPage);
+                const label = button.getAttribute('aria-label');
+                redraw();
+                const next = matches.querySelector(`[aria-label="${label}"]:not(:disabled)`) || search;
+                next.focus({preventScroll:true});
+            };
+        }
         const scroll = reader.querySelector('.traj-scroll');
         if (!scroll || !current?.rollout) return;
         const state = current, r = state.rollout;
-        if (!state.revealed) {
+        if (!state.revealed && !state.rows) {
             const strip = root.querySelector('.traj-choices');
             const choice = strip.querySelector('[aria-current]').getBoundingClientRect();
             const bounds = strip.getBoundingClientRect();

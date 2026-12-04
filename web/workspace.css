@@ -507,3 +507,35 @@ dialog::backdrop{backdrop-filter:none}
   .traj-step { gap: 8px; }
   .traj-message { font-size: 13px; }
 }
+
+.artifact-collections, .artifact-collection { min-width: 0; }
+.artifact-scopes { display: flex; gap: 3px; margin-bottom: 12px; }
+.artifact-scopes button { flex: 1; padding: 7px 5px; border-radius: 4px; color: var(--muted); }
+.artifact-scopes button[aria-pressed="true"] { background: var(--accent-low); color: var(--text); }
+.artifact-scopes span { font-size: 11px; }
+.artifact-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; color: var(--muted); font-size: 12px; }
+.artifact-list { max-height: 55vh; overflow-y: auto; }
+.artifact-type-group h3 { margin-top: 12px; }
+.artifact-list .artifact-collection { padding: 7px 8px; gap: 2px; margin-top: 2px; }
+.artifact-collection strong, .artifact-collection span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.artifact-version-heading h2 { overflow-wrap: anywhere; }
+.artifact-version-heading > div, .artifact-version-heading > label { min-width: 0; max-width: 100%; }
+.artifact-version-heading select { max-width: min(280px, 100%); }
+.artifact-version-page .detail-overview p { overflow-wrap: anywhere; }
+.trajectory-shortcut { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.trajectory-shortcut h3 { margin: 0; }
+.trajectory-shortcut span, .traj-index summary span, .traj-match small { color: var(--muted); font-size: 12px; }
+.traj-index summary { cursor: pointer; overflow-wrap: anywhere; }
+.traj-index summary span { margin-left: 8px; white-space: nowrap; }
+.traj-index input[type="search"] { width: 100%; margin-top: 10px; }
+.traj-match-list { max-height: 28vh; overflow: auto; }
+.traj-match { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 6px 8px; text-align: left; border-top: 1px solid var(--traj-line); }
+.traj-match[aria-current] { background: var(--accent-low); }
+.traj-match strong, .traj-match small { display: block; overflow-wrap: anywhere; }
+.traj-match > span:last-child { flex: none; }
+.traj-same-group { display: flex; align-items: center; gap: 7px; padding-top: 8px; font-size: 12px; }
+
+.artifact-scopes { padding: 3px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+.artifact-list .artifact-collection.active { background: var(--accent-low); }
+.artifact-collections > .search { display: flex; width: 100%; }
+.artifact-collections > .search input { width: 100%; min-width: 0; }

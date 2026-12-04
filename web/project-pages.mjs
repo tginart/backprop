@@ -12,6 +12,7 @@
 import {escapeHtml as e, metricKeys} from './model.mjs';
 
 export const ARTIFACT_TABS = Object.freeze(['version', 'metadata', 'usage', 'files', 'lineage']);
+const COLLECTION_PAGE_SIZE = 10;
 const present = value => value !== undefined && value !== null && value !== '';
 const versionName = artifact => present(artifact.version) ? (typeof artifact.version === 'number' ? `v${artifact.version}` : String(artifact.version)) : null;
 const runIdentity = run => run.key || JSON.stringify([run.entity || '', run.project, run.id]);
@@ -117,17 +118,67 @@ function renderArtifactTab({tab, collection, version, relationships, date, rende
   return `<section><h3>Version details</h3>${fields([['Qualified name', qualifiedName(collection, version)], ['Version', versionName(artifact)], ['Artifact ID', version.artifactId], ['Aliases', markup(tags(artifact.aliases))], ['Tags', markup(tags(artifact.tags))], ['Digest', artifact.digest], ['Created by', typeof artifact.created_by === 'string' ? artifact.created_by : artifact.created_by?.username], ['Created at', recordedDate(artifact.created_at || artifact.timestamp, date)], ['Logged by', markup(runLinks(relationships.producers, 'No producer run recorded.'))], ['Consumer runs', `${relationships.consumers.length}${relationships.unversionedConsumers.length ? ` confirmed; ${relationships.unversionedConsumers.length} usage records have no version` : ''}`], ['Files', files === null ? 'Not recorded' : files.length], ['Size', size]])}<h3>Description</h3><p class="artifact-description">${e(artifact.description || 'No description recorded for this version.')}</p></section>`;
 }
 
+/** Show a bounded collection list. The selected artifact can be outside this page. */
+function collectionBrowser({collections, selected, search, selection, page, icon}) {
+    const trajectories = collections.filter(item => item.type === 'trajectory');
+    const scope = selection.catalog || (selected?.type === 'trajectory' ? 'trajectories' : 'artifacts');
+    const isTrajectory = scope === 'trajectories';
+    const source = isTrajectory ? trajectories : collections.filter(item => item.type !== 'trajectory');
+    const query = search.trim().toLowerCase();
+    const matching = source.filter(item => {
+        if (!query || `${item.name} ${item.type}`.toLowerCase().includes(query)) return true;
+        return isTrajectory && item.versions.some(({artifact, runs}) => {
+            const meta = artifact.metadata?.trajectory || {};
+            return [meta.rollout_id, meta.batch_id, meta.prompt_group_id, ...runs.flatMap(r => [r.id, r.name])]
+                .some(value => String(value ?? '').toLowerCase().includes(query));
+        });
+    });
+    const selectedIndex = selected ? matching.indexOf(selected) : -1;
+    const last = Math.max(0, Math.ceil(matching.length / COLLECTION_PAGE_SIZE) - 1);
+    const currentPage = Math.min(last, page ?? Math.max(0, Math.floor(selectedIndex / COLLECTION_PAGE_SIZE)));
+    const offset = currentPage * COLLECTION_PAGE_SIZE;
+    const visible = matching.slice(offset, offset + COLLECTION_PAGE_SIZE);
+    const current = selection.collection ? selected : visible[0];
+    const groups = [...new Set(visible.map(item => item.type))].sort();
+    const filters = trajectories.length || isTrajectory ? `<div class="artifact-scopes" aria-label="Browse by kind">
+        ${[['artifacts','Artifacts',collections.length - trajectories.length], ['trajectories','Trajectories',trajectories.length]].map(([key,label,count]) =>
+            `<button data-artifact-scope="${key}" aria-pressed="${key === scope}">${label} <span>${count.toLocaleString()}</span></button>`).join('')}</div>` : '';
+    const rows = groups.map(type => `<section class="artifact-type-group">
+        ${isTrajectory ? '' : `<h3>${e(type)}</h3>`}
+        ${visible.filter(c => c.type === type).map(c => {
+            const version = c.versions[0];
+            const name = isTrajectory ? version.artifact.metadata?.trajectory?.rollout_id || c.name : c.name;
+            const detail = isTrajectory ? version.runs[0].name || version.runs[0].id
+                : `${c.versions.length} ${c.versions.length === 1 ? 'version' : 'versions'}`;
+            return `<button class="artifact-collection ${c === current ? 'active' : ''}" ${c === current ? 'aria-current="true"' : ''}
+                data-artifact-collection="${e(c.key)}" title="${e(name)}"><strong>${e(name)}</strong><span>${e(detail)}</span></button>`;
+        }).join('')}</section>`).join('');
+    const pager = last ? `<nav class="artifact-pager" aria-label="Collection pages">
+        <button class="icon-btn" data-artifact-page="${currentPage-1}" aria-label="Previous collections" ${currentPage ? '' : 'disabled'}>${icon('left')}</button>
+        <span>${offset+1}–${offset+visible.length} of ${matching.length.toLocaleString()}</span>
+        <button class="icon-btn" data-artifact-page="${currentPage+1}" aria-label="Next collections" ${currentPage < last ? '' : 'disabled'}>${icon('chevron')}</button></nav>` : '';
+    const label = isTrajectory ? 'Search trajectories' : 'Search artifact collections';
+    return {current, html:`<aside class="artifact-collections">${filters}<label class="search">${icon('search')}
+        <input type="search" data-state="artifactSearch" aria-label="${label}" value="${e(search)}" placeholder="${isTrajectory ? 'Search trajectories' : 'Search artifacts'}"></label>
+        ${pager}<div class="artifact-list" data-view-key="collection-list">${rows || `<p class="dim">${query ? 'No matches.' : isTrajectory ? 'No trajectories in this project.' : 'No other artifact collections.'}</p>`}</div></aside>`};
+}
+
 /** Collection -> immutable version -> selected details tab, with local return.
  * Main callers: the Artifacts destination. Search filters collections by name
  * and type without discarding selection. Parent handlers own collection,
  * version, tab and URL state; this routine stays a pure renderer.
  */
-export function renderProjectArtifacts({runs, selection = {}, search = '', icon, date, renderFiles}) {
-  const collections = artifactCollections(runs), matching = collections.filter(item => `${item.name} ${item.type}`.toLowerCase().includes(search.toLowerCase()));
-  const current = selection.collection ? collections.find(item => item.key === selection.collection) : matching[0], selected = current?.versions.find(item => item.id === selection.version), version = selected || current?.versions[0];
-  const tab = ARTIFACT_TABS.includes(selection.tab) ? selection.tab : 'version', groups = [...new Set(matching.map(item => item.type))].sort();
+export function renderProjectArtifacts({runs, collections = artifactCollections(runs), selection = {}, search = '', page = null, icon, date, renderFiles}) {
+  const selectedCollection = collections.find(item => item.key === selection.collection);
+  const {current, html:browser} = collectionBrowser({collections, selected:selectedCollection, selection, search, page, icon});
+  const selected = current?.versions.find(item => item.id === selection.version), version = selected || current?.versions[0];
+  const tab = ARTIFACT_TABS.includes(selection.tab) ? selection.tab : 'version';
+  const file = current?.type === 'trajectory' && version.artifact.files?.find(f => f.rolloutId);
+  const title = current?.type === 'trajectory' ? version.artifact.metadata?.trajectory?.rollout_id || current.name : current?.name;
+  const onlyTrajectories = !selection.collection && !search && collections.length && collections.every(c => c.type === 'trajectory');
+  const openTrajectory = file && tab !== 'files' ? `<button class="btn small" data-trajectory-run="${e(runIdentity(version.runs[0]))}" data-trajectory-id="${e(file.rolloutId)}">Open trajectory</button>` : '';
   const relationships = current ? artifactRelationships(runs, current, version) : null;
   const warning = current && selection.version && !selected ? '<p class="notice">The selected version is unavailable. Showing the latest recorded version.</p>' : '';
   const identityWarning = version && !version.identityRecorded ? '<p class="notice">No immutable artifact ID was recorded. This snapshot is shown separately; version and usage identity cannot be verified.</p>' : '';
-  return `<div class="project-artifacts"><aside class="artifact-collections"><label class="search">${icon('search')}<input type="search" data-state="artifactSearch" aria-label="Search artifact collections" value="${e(search)}" placeholder="Search artifacts"></label>${groups.map(type => `<section class="artifact-type-group"><h3 style="margin-top:18px">${e(type)}</h3>${matching.filter(collection => collection.type === type).map(collection => `<button class="artifact-collection ${collection === current ? 'active' : ''}" ${collection === current ? 'aria-current="true"' : ''} data-artifact-collection="${e(collection.key)}"><strong>${e(collection.name)}</strong><span>${collection.versions.length} ${collection.versions.length === 1 ? 'version' : 'versions'}</span></button>`).join('')}</section>`).join('') || '<p class="dim">No matching collections.</p>'}</aside><section class="artifact-version-page">${current ? `<header class="artifact-version-heading"><div><span class="tag">${e(current.type)}</span><h2>${e(current.name)}</h2></div><label>Version<select data-artifact-version aria-label="Artifact version">${current.versions.map(item => `<option value="${e(item.id)}" ${item === version ? 'selected' : ''}>${e(versionName(item.artifact) || 'Version not recorded')}${item.artifact.aliases?.length ? ' · ' + e(item.artifact.aliases.join(', ')) : ''}</option>`).join('')}</select></label></header>${warning}${identityWarning}<nav class="dialog-tabs artifact-tabs" role="tablist" aria-label="Artifact details">${ARTIFACT_TABS.map(name => `<button class="dialog-tab ${tab === name ? 'active' : ''}" role="tab" tabindex="${tab === name ? 0 : -1}" id="artifact-tab-${name}" aria-controls="artifact-tab-content" aria-selected="${tab === name}" data-artifact-tab="${name}">${name[0].toUpperCase() + name.slice(1)}</button>`).join('')}</nav><div id="artifact-tab-content" role="tabpanel" aria-labelledby="artifact-tab-${tab}">${renderArtifactTab({tab, collection:current, version, relationships, date, renderFiles})}</div>` : `<div class="empty">${icon('data')}<h2>${collections.length ? selection.collection ? 'The selected collection is unavailable' : 'Choose an artifact collection' : 'No artifacts logged'}</h2><p>Browse versions, aliases, metadata, files and their experiment relationships.</p></div>`}</section></div>`;
+  return `<div class="project-artifacts">${browser}<section class="artifact-version-page">${current ? `<header class="artifact-version-heading"><div><span class="tag">${e(current.type)}</span><h2>${e(title)}</h2>${openTrajectory}</div><label>Version<select data-artifact-version aria-label="Artifact version">${current.versions.map(item => `<option value="${e(item.id)}" ${item === version ? 'selected' : ''}>${e(versionName(item.artifact) || 'Version not recorded')}${item.artifact.aliases?.length ? ' · ' + e(item.artifact.aliases.join(', ')) : ''}</option>`).join('')}</select></label></header>${warning}${identityWarning}<nav class="dialog-tabs artifact-tabs" role="tablist" aria-label="Artifact details">${ARTIFACT_TABS.map(name => `<button class="dialog-tab ${tab === name ? 'active' : ''}" role="tab" tabindex="${tab === name ? 0 : -1}" id="artifact-tab-${name}" aria-controls="artifact-tab-content" aria-selected="${tab === name}" data-artifact-tab="${name}">${name[0].toUpperCase() + name.slice(1)}</button>`).join('')}</nav><div id="artifact-tab-content" role="tabpanel" aria-labelledby="artifact-tab-${tab}">${renderArtifactTab({tab, collection:current, version, relationships, date, renderFiles})}</div>` : onlyTrajectories ? `<div class="empty"><h2>No other artifact collections</h2><button class="btn" data-artifact-scope="trajectories">Browse ${collections.length.toLocaleString()} trajectory collections</button></div>` : `<div class="empty">${icon('data')}<h2>${collections.length ? selection.collection ? 'The selected collection is unavailable' : 'Choose an artifact collection' : 'No artifacts logged'}</h2><p>Browse versions, aliases, metadata, files and their experiment relationships.</p></div>`}</section></div>`;
 }
