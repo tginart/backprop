@@ -429,8 +429,8 @@
     },
     {
       "path": "docs/interface.md",
-      "bytes": 5252,
-      "sha256": "9b483b461f4090e41de10b874b765f969e38e2b9164993facf116e055ed66b85"
+      "bytes": 5624,
+      "sha256": "2dc43760e1d8f2ffc8ef6484b598ca3a500173ac32d07feb345f3cf9f60c1a9f"
     },
     {
       "path": "docs/local-backend.md",
@@ -1764,8 +1764,8 @@
     },
     {
       "path": "tests/browser_trajectories_qa.mjs",
-      "bytes": 9525,
-      "sha256": "00c1a7c5b757a8551f9273473eed28254bd17b61a02dbfa57a0f80616f1bc42c"
+      "bytes": 13048,
+      "sha256": "26cd5b66dc3f2412d32dc1b663643c79afa2ab3b6e2170347b61edefc9f4db32"
     },
     {
       "path": "tests/checkpoint_replay_fixture.py",
@@ -1901,6 +1901,11 @@
       "path": "tests/fixtures/plotly-resources.json",
       "bytes": 9688,
       "sha256": "66a211246d1f8b15308ae73e2a46d4ccb3b6d876783c1bb2d0128a432ed1e00c"
+    },
+    {
+      "path": "tests/fixtures/trajectory_catalog.py",
+      "bytes": 1831,
+      "sha256": "94d78e34686529183daf03c83ad79cf9b84171e84570684aef150b9a34467795"
     },
     {
       "path": "tests/fixtures/workflow-reference.mjs",
@@ -2824,8 +2829,8 @@
     },
     {
       "path": "tests/test_frontend_project_pages.mjs",
-      "bytes": 12273,
-      "sha256": "85950dd2c460be6388ba61c136c898284f651b651f15c3b74175745b11da0f1b"
+      "bytes": 13281,
+      "sha256": "2ad50c4577dfdd57fefc30a64c93d4041e4ca0e018f7fa09845f8c4f7f6475d4"
     },
     {
       "path": "tests/test_frontend_run_control.mjs",
@@ -3819,8 +3824,8 @@
     },
     {
       "path": "web/app.mjs",
-      "bytes": 162279,
-      "sha256": "dcdfb40e60d777ad67b4133d404b106171a5b382269686f8701649b6e2cc08da"
+      "bytes": 164212,
+      "sha256": "7d83add20d130d66586361964f726ad8f9792f95e99ef0491a953941aa79004e"
     },
     {
       "path": "web/artifact-collections.mjs",
@@ -4059,8 +4064,8 @@
     },
     {
       "path": "web/project-pages.mjs",
-      "bytes": 17500,
-      "sha256": "0d15926941691fe0f195d42d07b5cc48760b849372ee3dd5f8d28f6d898b07f7"
+      "bytes": 21469,
+      "sha256": "ddfd28148a42ba6b50ec44b1c6e0921c81ec0f29d81a8852696dc9ed153c8784"
     },
     {
       "path": "web/public-table.mjs",
@@ -4154,8 +4159,8 @@
     },
     {
       "path": "web/trajectory-view.mjs",
-      "bytes": 13777,
-      "sha256": "136548dce4e790f20114e20ae8143ac1de4091be840be846fd72fd53abaeba8e"
+      "bytes": 18404,
+      "sha256": "77df3a193b982138f3957b867ef45a033b67560ce9364dc12f96b1161583b598"
     },
     {
       "path": "web/usa_110m.json",
@@ -4229,8 +4234,8 @@
     },
     {
       "path": "web/workspace.css",
-      "bytes": 61425,
-      "sha256": "466e998aea2fa99dea377150e9cad0d1eefb88f285c54188afd54cc5ac25447b"
+      "bytes": 63866,
+      "sha256": "ab721ef9140740d66b9501887be11720a17b363bf0a5597e937f6a45ea9e281a"
     },
     {
       "path": "web/workspace.mjs",

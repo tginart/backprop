@@ -149,8 +149,11 @@ try {
     await output.click();
     assert(await east.locator('.traj-input > code').isVisible());
     assert.equal(await results.isVisible(), false);
+    const fixture = launch([join(root, 'tests/fixtures/trajectory_catalog.py'), join(directory, 'data'), '3000']);
+    await waitForLine(fixture.lines, 'Catalog ready.');
+    await verifyLargeCatalog(page, url, media);
     assert.deepEqual(errors, []);
-    console.log('PASS: lazy browsing, live reader state, deep links, download, sibling navigation and responsive layout');
+    console.log('PASS: live trajectory workflow and bounded project and run browsing with 3,001 imported rollouts');
 } catch (error) {
     if (page) console.error(await page.locator('body').innerText());
     throw error;
@@ -173,4 +176,61 @@ async function verifyCallLayout(tool) {
     assert(Math.abs(output.width - header.width) < 1 && Math.abs(output.x - header.x) < 1);
     assert(output.y > header.y + header.height);
     assert(await tool.locator('.traj-output > summary .traj-status').isVisible());
+}
+
+/** Purpose: Verify bounded navigation from a project catalog to one transcript.
+ * Input: The local dashboard, the inventory run URL, and captured file requests.
+ * Output: Browser checks for paging, search, old links, and raw file access.
+ */
+async function verifyLargeCatalog(page, url, media) {
+    await page.setViewportSize({width: 1280, height: 840});
+    const projectUrl = new URL(url);
+    projectUrl.searchParams.set('view', 'artifacts');
+    projectUrl.searchParams.delete('run');
+    projectUrl.searchParams.delete('tab');
+    const reads = media.length;
+    await page.goto(projectUrl.href);
+    const rows = page.locator('[data-artifact-collection]');
+    const scope = page.getByRole('button', {name: 'Trajectories 3,001'});
+    await scope.waitFor();
+    assert.equal(await rows.count(), 10);
+    assert.equal(await rows.filter({hasText:'trajectory-'}).count(), 0);
+    await page.getByRole('button', {name:'Next collections'}).click();
+    assert.equal(await rows.count(), 3);
+    await page.getByRole('button', {name:'Previous collections'}).click();
+    await page.locator('main').screenshot({path:join(dirname(screenshot), 'project-artifact-catalog.png')});
+    await scope.click();
+    assert.equal(await rows.count(), 10);
+    await page.getByRole('button', {name:'Next collections'}).click();
+    await page.getByRole('searchbox', {name:'Search trajectories'}).fill('sample-02999');
+    assert.equal(await rows.count(), 1);
+    await rows.click();
+    const fileLink = page.url();
+    await page.getByRole('button', {name:'Open trajectory', exact:true}).click();
+    await page.getByText('The two warehouses held 84 units.').waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('rollout'), 'sample-02999');
+    assert.equal(media.length, reads + 1);
+    await page.locator('[data-view-key="rollout-picker"] > summary').click();
+    const rollouts = page.locator('.traj-match');
+    assert(await rollouts.count() <= 8);
+    await page.getByRole('searchbox', {name:'Search rollouts'}).fill('sample-01354');
+    assert.equal(await rollouts.count(), 1);
+    await page.getByRole('checkbox', {name:'Same batch and prompt group'}).check();
+    assert.equal(await rollouts.count(), 1);
+    await rollouts.click();
+    assert.equal(new URL(page.url()).searchParams.get('rollout'), 'sample-01354');
+    await page.getByRole('button', {name:'Artifacts', exact:true}).last().click();
+    const shortcut = page.locator('.trajectory-shortcut');
+    assert.match(await shortcut.innerText(), /3,001 imported/);
+    assert.equal(await page.locator('.artifact-card').filter({hasText:'trajectory-'}).count(), 0);
+    await shortcut.getByRole('button', {name:'Browse trajectories'}).click();
+    await page.getByRole('searchbox', {name:'Search rollouts'}).waitFor();
+    await page.goto(fileLink);
+    await scope.waitFor();
+    assert.equal(await rows.count(), 10);
+    assert.match(await page.locator('[data-artifact-collection][aria-current]').innerText(), /sample-02999/);
+    await page.setViewportSize({width: 390, height: 844});
+    assert(await page.locator('.artifact-list').evaluate(node => node.clientHeight <= innerHeight * 0.56));
+    await page.getByRole('tab', {name:'Files', exact:true}).click();
+    await page.getByRole('button', {name:'Download', exact:true}).waitFor();
 }
