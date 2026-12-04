@@ -198,7 +198,6 @@ async function verifyLargeCatalog(page, url, media) {
     await page.getByRole('button', {name:'Next collections'}).click();
     assert.equal(await rows.count(), 3);
     await page.getByRole('button', {name:'Previous collections'}).click();
-    await page.locator('main').screenshot({path:join(dirname(screenshot), 'project-artifact-catalog.png')});
     await scope.click();
     assert.equal(await rows.count(), 10);
     await page.getByRole('button', {name:'Next collections'}).click();
@@ -213,6 +212,18 @@ async function verifyLargeCatalog(page, url, media) {
     await page.locator('[data-view-key="rollout-picker"] > summary').click();
     const rollouts = page.locator('.traj-match');
     assert(await rollouts.count() <= 8);
+    await page.setViewportSize({width:1280, height:1024});
+    const east = page.locator('[data-view-key="east"]');
+    await east.getByText('Input', {exact:true}).click();
+    await east.locator('.traj-output > summary').click();
+    await page.locator('.traj-scroll').evaluate(reader => {
+        const turn = reader.querySelector('[data-atif-step="2"]').closest('.traj-turn');
+        reader.scrollTop += turn.getBoundingClientRect().top - reader.getBoundingClientRect().top;
+    });
+    await page.locator('[data-run-tab="trajectories"]').scrollIntoViewIfNeeded();
+    assert.equal(new URL(page.url()).searchParams.get('tab'), 'trajectories');
+    assert(await rollouts.filter({hasText:'sample-02999'}).isVisible());
+    await page.screenshot({path:join(dirname(screenshot), 'run-trajectories.png')});
     await page.getByRole('searchbox', {name:'Search rollouts'}).fill('sample-01354');
     assert.equal(await rollouts.count(), 1);
     await page.getByRole('checkbox', {name:'Same batch and prompt group'}).check();

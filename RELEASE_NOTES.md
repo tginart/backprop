@@ -1,5 +1,17 @@
 # Release notes
 
+## 0.1.5
+
+Large runs now have a searchable **Trajectories** tab. Open a rollout to read
+its transcript, or narrow the picker to siblings in the same batch and prompt
+group. The picker shows up to eight results at a time.
+
+Project **Artifacts** opens on ordinary collections. Imported trajectories have
+their own searchable filter with ten collections per page. The run’s **Artifacts**
+tab has a single shortcut to its imported trajectories. Existing links to
+trajectory files and versions still work.
+[Trajectory viewer](docs/interface.md#inspect-a-trajectory) · [PR 10](https://github.com/tginart/backprop/pull/10)
+
 ## 0.1.4
 
 Backprop now records and displays ATIF v1.8 agent trajectories. This release

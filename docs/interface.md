@@ -26,7 +26,7 @@ table. These are views of one project, not separate stores.
 
 Run visibility, filters and other exploration preferences belong to **this browser**.
 Custom panels, layout editing, named/shared workspaces, remote autosave and undo/redo
-are not available in 0.1.4.
+are not available in 0.1.5.
 
 ## Inspect logged values
 
@@ -95,4 +95,4 @@ Live refresh follows new steps at the bottom. Scroll up to read an earlier
 turn and use **Jump to latest** to resume following it. **Download ATIF** saves
 the original imported file or the completed live rollout.
 
-![Backprop trajectory viewer](../assets/images/trajectories.png)
+![The run’s Trajectories tab with sample-02999 selected from 3,002 rollouts and its tool call expanded](../assets/images/run-trajectories.png)

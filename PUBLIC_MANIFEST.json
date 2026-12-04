@@ -40,12 +40,12 @@
     {
       "path": "README.md",
       "bytes": 13348,
-      "sha256": "0b5ff8a8d9d9a24bf8665359c6b5c68eea8d9d8a86544939c621c97d6378f7e2"
+      "sha256": "9fe9b41425478061bb477c67acf649d0699b3448cdb5217f93f0de713e5db54f"
     },
     {
       "path": "RELEASE_NOTES.md",
-      "bytes": 6364,
-      "sha256": "1c05a2a16339e9147bde775a5e7406b692e955a32dd1ee28ac4b3bae9f328c5c"
+      "bytes": 6984,
+      "sha256": "450a9492c37f591d18219fc3f6dced9ae2197f728f5298d419f0ed0d190999f0"
     },
     {
       "path": "SECURITY.md",
@@ -61,6 +61,11 @@
       "path": "assets/images/run-details.png",
       "bytes": 65358,
       "sha256": "87f24962e48ac64580b193cab7a50f438c0c63448b5a175e0073022de0450a56"
+    },
+    {
+      "path": "assets/images/run-trajectories.png",
+      "bytes": 246167,
+      "sha256": "a0123b6a62b8ae4970ca0cc5a97a45d2d2fddd39018fe1a2dd9068c42fa3f1a8"
     },
     {
       "path": "assets/images/runs.png",
@@ -390,7 +395,7 @@
     {
       "path": "docs/README.md",
       "bytes": 2888,
-      "sha256": "38ea22f11cae939d9bde1df3b23f092b00656f7d9e664029e2c33bd79458345a"
+      "sha256": "52cdc262e72764d21ea64b9653c207dcac79bfc3538ae9543a505d90a50c7b9b"
     },
     {
       "path": "docs/backend-verification.md",
@@ -429,23 +434,23 @@
     },
     {
       "path": "docs/interface.md",
-      "bytes": 5624,
-      "sha256": "2dc43760e1d8f2ffc8ef6484b598ca3a500173ac32d07feb345f3cf9f60c1a9f"
+      "bytes": 5704,
+      "sha256": "2fae986420699a8888d573eb6218cd534a43c9ce3d6d79be6dd22b6dc3b858b8"
     },
     {
       "path": "docs/local-backend.md",
       "bytes": 8594,
-      "sha256": "796de526963fb657b0431f517ce99a50407ea6ef26d40e43898cf69729ff5ac3"
+      "sha256": "0a12a65bde38d133ae29f5337d180ab7a484c80e4cbf2ae02a1afcab8055ac8b"
     },
     {
       "path": "docs/python-api-support.md",
       "bytes": 36027,
-      "sha256": "10f0567d2835aab0ec87d08df1818e6fe6b7ebd2d60d957544a66417f4893475"
+      "sha256": "853852b972a96ed2819e2ef5afc8f2006fb75b1fbde8475d5894908ba21f7a52"
     },
     {
       "path": "docs/updates.md",
       "bytes": 3775,
-      "sha256": "61e958811a9eb1f9c90ab6e7b2ee47038684f5a6529ecaaba3b96dbef23a1edd"
+      "sha256": "071895076e8b6ea3cc7308785b5fa2048e8efc8008bbabf8c2078c87ce167a78"
     },
     {
       "path": "examples/README.md",
@@ -520,12 +525,12 @@
     {
       "path": "pyproject.toml",
       "bytes": 2046,
-      "sha256": "217f944719c796fb2c621658e6ad7f090757552d9b63571c7d34ed45d1906f1c"
+      "sha256": "7d90159fdea888a6993b2eb7731efb5fb0a5ebcb0e9410ffd66dcc73bf17cecd"
     },
     {
       "path": "sdk/backprop/__init__.py",
       "bytes": 21100,
-      "sha256": "60b4155887d9f4c18af50a3a38802746e549381b30ff37fadb4544a2c2a869fd"
+      "sha256": "699d4a86903c3a206a6b7b01542a9fd6acc25d5364d60bfc240ad0b9907ccfac"
     },
     {
       "path": "sdk/backprop/__main__.py",
@@ -1764,8 +1769,8 @@
     },
     {
       "path": "tests/browser_trajectories_qa.mjs",
-      "bytes": 13048,
-      "sha256": "26cd5b66dc3f2412d32dc1b663643c79afa2ab3b6e2170347b61edefc9f4db32"
+      "bytes": 13745,
+      "sha256": "9c10a1dca4bdefb653fab93d1c879b227b271d3d861f79909c69b0c9fb2d169e"
     },
     {
       "path": "tests/checkpoint_replay_fixture.py",
@@ -3870,7 +3875,7 @@
     {
       "path": "web/backends/foundry.js",
       "bytes": 10972,
-      "sha256": "4382b01a56e6661316154827cc9af09a9f726a0ba834fc56e7224ca43175b8f3"
+      "sha256": "0b19bca5ff66c28c804a87e8d79a4839ff131b743481ddc9ad3a855943bc08b0"
     },
     {
       "path": "web/backends/gcp.js",
