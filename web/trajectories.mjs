@@ -40,7 +40,7 @@ export function indexTrajectories(run) {
         for (const file of artifact.files.filter(isTrajectoryFile)) {
             const id = file.rolloutId;
             index.set(id, {id, metadata: artifact.metadata?.trajectory || artifact.metadata || {},
-                file, finished: true, label: artifact.metadata?.trajectory?.rollout_id || artifact.name});
+                file, loggedAt: Date.parse(artifact.timestamp), finished: true, label: artifact.metadata?.trajectory?.rollout_id || artifact.name});
         }
     }
     for (const part of run.trajectoryParts || []) {
@@ -51,6 +51,7 @@ export function indexTrajectories(run) {
             case 'start':
                 rollout.metadata = {...part.metadata, ...rollout.metadata};
                 rollout.header = part.file;
+                rollout.loggedAt = Date.parse(part.timestamp);
                 break;
             case 'step': rollout.steps.push(part); break;
             case 'observation': rollout.results.push(part); break;

@@ -37,7 +37,7 @@ ASSETS.update({"plotly-resources.mjs", "plotly-strict-3.6.0.min.js", "plotly-map
 ASSETS.update({"history-completeness.mjs", "view-state.mjs", "vega-provenance.json"})
 ASSETS.update({"experience.mjs", "chart-series.mjs", "workspace-store.mjs", "workspace-session.mjs",
                "panel-catalog.mjs", "panel-bank.mjs", "project-pages.mjs", "run-comparer.mjs", "chart-defaults.mjs"})
-ASSETS.update({"atif.mjs", "atif-schema.json", "trajectories.mjs", "trajectory-view.mjs"})
+ASSETS.update({"atif.mjs", "atif-schema.json", "trajectories.mjs", "trajectory-view.mjs", "trajectory-browser.mjs"})
 ASSETS.update({'artifact-collections.mjs', 'tensorboard-groups.mjs', 'tensorboard-summary.mjs'})
 ASSETS.update(f"{scope}_{resolution}m.json"
               for scope in ("africa", "antarctica", "asia", "europe", "north-america", "oceania",

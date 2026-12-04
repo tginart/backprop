@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {normalizeEvents} from '../web/model.mjs';
 import {indexTrajectories, loadTrajectory, matchCalls} from '../web/trajectories.mjs';
 import {createTrajectoryViewer} from '../web/trajectory-view.mjs';
+import {queryRollouts} from '../web/trajectory-browser.mjs';
 
 import {validateTrajectory} from '../web/atif.mjs';
 
@@ -13,21 +14,37 @@ const step = {step_id: 1, source: 'agent', message: '', tool_calls: calls};
 const results = [{source_call_id: 'b', content: ''}, {content: 'unbound'}, {source_call_id: 'a', content: '3'}];
 const doc = {...header, steps: [{...step, observation: {results}}]};
 
-test('batch and prompt selectors lead to the lowest-reward sibling in each group', () => {
-    const part = (rollout_id, batch_id, prompt_group_id, reward) => ({
-        kind: 'start', rollout_id, metadata: {batch_id, prompt_group_id, reward},
-    });
-    const run = {artifacts: [], trajectoryParts: [
-        part('success', 'train', 'a', 1), part('failed', 'train', 'a', 0),
-        part('other', 'train', 'b', 0.5), part('unknown', null, null, null),
+test('trajectory filters combine before pagination and numeric sorts keep absent values last', () => {
+    const rows = Array.from({length:70}, (_, i) => ({id:String(i), label:`sample-${i}`,
+        finished:i % 2 === 0, loggedAt:i, metadata:{reward:i, sample_index:i, training_step:i,
+            batch_id:i < 10 ? 'a' : 'b', prompt_group_id:'stock'}}));
+    rows.push({id:'missing', label:'unknown', metadata:{}, finished:true});
+    const result = queryRollouts(rows, {status:'finished', batch:'b', group:'stock', query:'sample', sort:'reward-high', page:1});
+    assert.equal(result.count, 30);
+    assert.deepEqual(result.rows.map(r=>r.metadata.reward), [18,16,14,12,10]);
+    for (const sort of ['reward-low','reward-high','training','newest','sample']) {
+        assert.equal(queryRollouts(rows, {sort, page:99}).rows.at(-1).id, 'missing');
+    }
+    assert.equal(queryRollouts(rows, {sort:'newest'}).rows[0].id, '69');
+    assert.equal(queryRollouts(rows, {batch:'No batch'}).rows[0].id, 'missing');
+    assert.equal(queryRollouts(rows, {query:'absent'}).count, 0);
+    assert.equal(queryRollouts(rows, {sort:'name'}).rows[2].id, '2');
+});
+
+test('a run renders a browser or an individual transcript, including missing deep links', () => {
+    const run = {key:'key', id:'run', name:'Inventory', project:'test', artifacts:[], trajectoryParts:[
+        {kind:'start', rollout_id:'<alpha>', metadata:{batch_id:'batch'}},
     ]};
     const viewer = createTrajectoryViewer({});
-    const html = viewer.render(run, 'success');
-    assert.match(html, /<option value="failed" selected>train<\/option>/);
-    assert.match(html, /<option value="unknown"\s*>No batch<\/option>/);
-    assert.match(html, /<option value="other"\s*>b<\/option>/);
-    assert.deepEqual([...html.matchAll(/data-select-rollout="([^"]+)"/g)].map(m => m[1]), ['failed', 'success']);
-    assert.match(viewer.render(run, 'unknown'), /No prompt group/);
+    const list = viewer.render(run);
+    assert.match(list, /Search trajectories/);
+    assert.match(list, /data-select-rollout="&lt;alpha&gt;"/);
+    assert.doesNotMatch(list, /class="traj-reader"/);
+    for (const id of ['<alpha>', 'missing']) {
+        const detail = viewer.render(run, id);
+        assert.match(detail, /Back to trajectories/);
+        assert.doesNotMatch(detail, /data-traj-filter|<alpha>/);
+    }
 });
 
 test('parallel results keep their call IDs, including empty and pending outputs', () => {
