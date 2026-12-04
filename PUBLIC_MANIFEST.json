@@ -69,8 +69,8 @@
     },
     {
       "path": "assets/images/trajectories.png",
-      "bytes": 171901,
-      "sha256": "43252dc01b3cfff1b6309733dcbda54c7063535badb7d019dbc96c26992849cf"
+      "bytes": 170036,
+      "sha256": "32d5f2292587b044964429c7297f988957f46dde86b37652cd65d018c3298ade"
     },
     {
       "path": "assets/images/workspace.png",
@@ -1764,8 +1764,8 @@
     },
     {
       "path": "tests/browser_trajectories_qa.mjs",
-      "bytes": 9358,
-      "sha256": "111b2d2e98f6c1f752935da3560d5b9c6f2dd031e194c7b9da40cb344d5859e7"
+      "bytes": 9525,
+      "sha256": "00c1a7c5b757a8551f9273473eed28254bd17b61a02dbfa57a0f80616f1bc42c"
     },
     {
       "path": "tests/checkpoint_replay_fixture.py",
@@ -4154,8 +4154,8 @@
     },
     {
       "path": "web/trajectory-view.mjs",
-      "bytes": 13804,
-      "sha256": "756a2bf159a049381fd89ebdbc4b56e0e96a6e99e66e406320e8248c3e64b5ac"
+      "bytes": 13777,
+      "sha256": "136548dce4e790f20114e20ae8143ac1de4091be840be846fd72fd53abaeba8e"
     },
     {
       "path": "web/usa_110m.json",
@@ -4229,8 +4229,8 @@
     },
     {
       "path": "web/workspace.css",
-      "bytes": 61350,
-      "sha256": "b833556e83d66eefa53a189c0445a9b13107dac2e6b877c6ea001044e8f0346e"
+      "bytes": 61425,
+      "sha256": "466e998aea2fa99dea377150e9cad0d1eefb88f285c54188afd54cc5ac25447b"
     },
     {
       "path": "web/workspace.mjs",

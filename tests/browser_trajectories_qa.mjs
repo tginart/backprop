@@ -64,7 +64,7 @@ try {
     const east = page.locator('[data-view-key="east"]');
     await east.getByText('Pending', {exact: true}).waitFor();
     const input = east.getByText('Input', {exact: true});
-    const output = east.getByText('Output', {exact: true});
+    const output = east.locator('.traj-output > summary');
     const results = east.locator('.traj-results');
     await input.focus();
     await page.keyboard.press('Enter');
@@ -91,14 +91,15 @@ try {
         node.scrollTop += turn.getBoundingClientRect().top - node.getBoundingClientRect().top;
     });
     await page.getByRole('button', {name: /Jump to latest/}).waitFor();
-    const position = await scroll.evaluate(node => node.scrollTop);
-    assert(position > 0);
     await verifyCallLayout(east);
     await mkdir(dirname(screenshot), {recursive: true});
     await page.locator('.traj-layout').screenshot({path: screenshot});
+    await east.screenshot({path: join(dirname(screenshot), 'trajectory-tool-rows.png')});
     await output.focus();
     await page.keyboard.press('Space');
     await page.keyboard.press('Space');
+    const position = await scroll.evaluate(node => node.scrollTop);
+    assert(position > 0);
     const outputPosition = await results.evaluate(node => {
         node.scrollTop = node.scrollHeight;
         return node.scrollTop;
@@ -170,5 +171,6 @@ async function verifyCallLayout(tool) {
     assert(toggle.x >= name.x + name.width && toggle.x < name.x + name.width + 20);
     assert(toggle.y <= name.y + name.height && name.y <= toggle.y + toggle.height);
     assert(Math.abs(output.width - header.width) < 1 && Math.abs(output.x - header.x) < 1);
-    assert(output.y >= header.y + header.height - 1);
+    assert(output.y > header.y + header.height);
+    assert(await tool.locator('.traj-output > summary .traj-status').isVisible());
 }

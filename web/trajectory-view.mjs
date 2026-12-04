@@ -52,10 +52,10 @@ function renderCall({call, results}) {
             <span class="traj-function" aria-hidden="true">ƒ</span> <code>${e(call.function_name)}</code>
             <details class="traj-input" data-view-key="args"><summary>Input</summary>
                 <code>${codeContent(call.arguments, {inline: true})}</code></details></div>
-            <span class="traj-call-meta"><span class="traj-call-id" title="Call ID">${e(id)}</span>
-                <small class="traj-status" data-state="${results.length ? 'returned' : 'pending'}">${results.length ? 'Returned' : 'Pending'}</small></span>
+            <span class="traj-call-id" title="Call ID">${e(id)}</span>
         </div>
-        <details class="traj-output" data-view-key="output"><summary>Output</summary>
+        <details class="traj-output" data-view-key="output">
+            <summary><span>Output</span><small class="traj-status" data-state="${results.length ? 'returned' : 'pending'}">${results.length ? 'Returned' : 'Pending'}</small></summary>
             <div class="traj-results" data-view-key="results" role="region" aria-label="${e(call.function_name)} output" tabindex="0">
                 ${outputs.length ? outputs.join('') : '<p>Waiting for output…</p>'}
             </div></details>

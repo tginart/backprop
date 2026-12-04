@@ -457,13 +457,13 @@ dialog::backdrop{backdrop-filter:none}
 .traj-step details pre {
   margin: 0; padding: 10px 12px; font: 13px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.traj-tool { margin-top: 10px; background: #191f27; border: 1px solid var(--traj-line); border-radius: 8px; overflow: clip; }
-.traj-tool-name { padding: 9px 13px; gap: 6px 10px; flex-wrap: wrap; align-items: baseline; }
+.traj-tool { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; margin-top: 14px; }
+.traj-tool-name, .traj-output { border: 1px solid var(--traj-line); border-radius: 7px; }
+.traj-tool-name { padding: 9px 13px; gap: 6px 10px; flex-wrap: wrap; align-items: baseline; background: #202731; }
 .traj-call-heading { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .traj-function { margin-right: 3px; color: var(--traj-blue); font: italic 600 16px/1 Georgia, serif; }
 .traj-call-heading > code { margin-right: 5px; font-size: 13px; font-weight: 600; }
-.traj-call-meta { display: flex; align-items: center; gap: 10px; margin-left: auto; min-width: 0; }
-.traj-call-id { color: var(--traj-muted); font: 11px var(--mono); overflow-wrap: anywhere; }
+.traj-call-id { margin-left: auto; min-width: 0; color: var(--traj-muted); font: 11px var(--mono); overflow-wrap: anywhere; }
 .traj-input { display: inline; }
 .traj-input::details-content { display: inline; }
 .traj-tool summary::-webkit-details-marker { display: none; }
@@ -480,8 +480,9 @@ dialog::backdrop{backdrop-filter:none}
   flex: none; transform: rotate(-45deg);
 }
 .traj-input[open] > summary::before, .traj-output[open] > summary::after { transform: rotate(45deg); }
-.traj-output { background: #10151b; border-top: 1px solid var(--traj-line); }
-.traj-output > summary { display: flex; justify-content: space-between; width: 100%; padding: 10px 16px; color: #d6deea; font-weight: 600; }
+.traj-output { overflow: clip; background: #10151b; }
+.traj-output > summary { display: flex; width: 100%; padding: 10px 16px; background: #191f27; color: #d6deea; font-weight: 600; }
+.traj-output > summary .traj-status { margin-left: auto; margin-right: 6px; font-weight: 400; }
 .traj-output > summary:hover { background: #1d242d; }
 .traj-output[open] > summary { box-shadow: inset 0 -1px #29323e; }
 .traj-tool summary:focus-visible, .traj-results:focus-visible { outline: 2px solid var(--traj-blue); outline-offset: -2px; }
