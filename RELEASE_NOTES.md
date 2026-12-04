@@ -1,5 +1,24 @@
 # Release notes
 
+## 0.1.4
+
+Backprop now records and displays ATIF v1.8 agent trajectories. This release
+also adds a shared object-storage backend for training runs.
+
+- Import a completed trajectory with `run.log_trajectory`, or record a live
+  rollout with `run.start_trajectory`. Append steps and observations as they
+  arrive and export the finished ATIF document.
+- Compare sibling rollouts by reward in the **Trajectories** tab. Select
+  **Input** beside a function name to inspect its arguments. Expand **Output**
+  on the row below to read long results. The viewer matches results by call ID
+  and keeps your place as live steps arrive.
+  [Trajectory viewer](docs/interface.md#inspect-a-trajectory) · [PR 9](https://github.com/tginart/backprop/pull/9)
+- Write immutable Parquet segments to a bucket from training jobs. Run
+  `backprop serve` with the bucket URI to browse runs through a local DuckDB
+  mirror. The bucket backend supports GCS and includes an S3 adapter that has
+  not been tested against a live service.
+  [Bucket setup](docs/bucket-backend.md) · [PR 8](https://github.com/tginart/backprop/pull/8)
+
 ## 0.1.3
 
 Run Backprop on Google Cloud with Cloud Run, Firestore, and GCS, alongside the
