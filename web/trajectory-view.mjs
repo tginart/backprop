@@ -8,7 +8,7 @@ import {indexTrajectories, loadTrajectory, matchCalls} from './trajectories.mjs'
 import {captureViewState, restoreViewState} from './view-state.mjs';
 
 /** Render logged JSON with readable token colors. Escape every producer value. */
-function codeContent(value) {
+function codeContent(value, {inline = false} = {}) {
     let text;
     if (typeof value === 'string') {
         if (value.length > 32768 || !/^\s*[[{]/.test(value)) return e(value);
@@ -19,6 +19,7 @@ function codeContent(value) {
             text = JSON.stringify(parsed) === compact ? JSON.stringify(parsed, null, 2) : value;
         } catch { return e(value); }
     } else text = JSON.stringify(value, null, 2);
+    if (inline) text = text.replace(/\n */g, ' ');
     // Huge observations remain readable without allocating a DOM node per token.
     if (text.length > 32768) return e(text);
     const tokens = /"(?:\\.|[^"\\])*"(?=\s*:)|"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/g;
@@ -43,14 +44,21 @@ function resultContent(result) {
 
 function renderCall({call, results}) {
     const id = call.tool_call_id;
-    const outputs = results.map((r, i) => disclosure(results.length > 1 ? `Output ${i + 1}` : 'Output',
-        resultContent(r), `out:${i}`));
+    const outputs = results.map((result, i) => `<div class="traj-result">
+        ${results.length > 1 ? `<strong>Result ${i + 1}</strong>` : ''}
+        <pre>${codeContent(resultContent(result))}</pre></div>`);
     return `<div class="traj-tool" data-view-key="${e(id)}">
-        <div class="traj-tool-name"><span class="traj-function" aria-hidden="true">ƒ</span>
-            <code>${e(call.function_name)}</code><span class="traj-call-id" title="Call ID">${e(id)}</span>
-            <small class="traj-status" data-state="${results.length ? 'returned' : 'pending'}">${results.length ? 'Returned' : 'Pending'}</small>
+        <div class="traj-tool-name"><div class="traj-call-heading">
+            <span class="traj-function" aria-hidden="true">ƒ</span> <code>${e(call.function_name)}</code>
+            <details class="traj-input" data-view-key="args"><summary>Input</summary>
+                <code>${codeContent(call.arguments, {inline: true})}</code></details></div>
+            <span class="traj-call-meta"><span class="traj-call-id" title="Call ID">${e(id)}</span>
+                <small class="traj-status" data-state="${results.length ? 'returned' : 'pending'}">${results.length ? 'Returned' : 'Pending'}</small></span>
         </div>
-        <div class="traj-tool-data">${disclosure('Arguments', call.arguments, 'args')}${outputs.join('')}</div>
+        <details class="traj-output" data-view-key="output"><summary>Output</summary>
+            <div class="traj-results" data-view-key="results" role="region" aria-label="${e(call.function_name)} output" tabindex="0">
+                ${outputs.length ? outputs.join('') : '<p>Waiting for output…</p>'}
+            </div></details>
     </div>`;
 }
 

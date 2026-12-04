@@ -458,19 +458,39 @@ dialog::backdrop{backdrop-filter:none}
   margin: 0; padding: 10px 12px; font: 13px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .traj-tool { margin-top: 10px; background: #191f27; border: 1px solid var(--traj-line); border-radius: 8px; overflow: clip; }
-.traj-tool-name { padding: 9px 13px; gap: 9px; flex-wrap: wrap; }
-.traj-function { color: var(--traj-blue); font: italic 600 16px/1 Georgia, serif; }
-.traj-tool-name code { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
-.traj-call-id { border-left: 1px solid #485362; padding-left: 9px; color: var(--traj-muted); font: 11px var(--mono); overflow-wrap: anywhere; }
-.traj-tool-name .traj-status { margin-left: auto; }
-.traj-tool-data { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); border-top: 1px solid var(--traj-line); background: #10151b; }
-.traj-tool-data details { min-width: 0; }
-.traj-tool-data details:nth-child(even) { border-left: 1px solid var(--traj-line); }
-.traj-tool-data details:only-child { grid-column: 1 / -1; }
-.traj-tool-data summary { min-width: min(88px, 100%); padding: 7px 13px; border-radius: 4px; color: #c5cee0; }
-.traj-tool-data summary:focus-visible { outline: 2px solid var(--traj-blue); outline-offset: -3px; }
-.traj-tool-data details[open] summary { color: var(--traj-ink); }
-.traj-tool-data details pre { padding: 0 13px 11px; color: #aeb8c7; }
+.traj-tool-name { padding: 9px 13px; gap: 6px 10px; flex-wrap: wrap; align-items: baseline; }
+.traj-call-heading { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.traj-function { margin-right: 3px; color: var(--traj-blue); font: italic 600 16px/1 Georgia, serif; }
+.traj-call-heading > code { margin-right: 5px; font-size: 13px; font-weight: 600; }
+.traj-call-meta { display: flex; align-items: center; gap: 10px; margin-left: auto; min-width: 0; }
+.traj-call-id { color: var(--traj-muted); font: 11px var(--mono); overflow-wrap: anywhere; }
+.traj-input { display: inline; }
+.traj-input::details-content { display: inline; }
+.traj-tool summary::-webkit-details-marker { display: none; }
+.traj-input > summary, .traj-output > summary { display: inline-flex; align-items: center; gap: 7px; list-style: none; }
+.traj-input > summary {
+  border: 1px solid #485363; border-radius: 5px; padding: 3px 8px;
+  background: #252c36; color: #d6deea; font: 500 12px/16px var(--font);
+}
+.traj-input[open] > summary { color: var(--traj-blue); border-color: #576485; }
+.traj-input > code { margin-left: 4px; font: 12px/1.7 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; }
+.traj-input:not([open]) > code { display: none; }
+.traj-input > summary::before, .traj-output > summary::after {
+  content: ''; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
+  flex: none; transform: rotate(-45deg);
+}
+.traj-input[open] > summary::before, .traj-output[open] > summary::after { transform: rotate(45deg); }
+.traj-output { background: #10151b; border-top: 1px solid var(--traj-line); }
+.traj-output > summary { display: flex; justify-content: space-between; width: 100%; padding: 10px 16px; color: #d6deea; font-weight: 600; }
+.traj-output > summary:hover { background: #1d242d; }
+.traj-output[open] > summary { box-shadow: inset 0 -1px #29323e; }
+.traj-tool summary:focus-visible, .traj-results:focus-visible { outline: 2px solid var(--traj-blue); outline-offset: -2px; }
+.traj-results { max-height: clamp(12rem, 36vh, 32rem); overflow: auto; scrollbar-color: #546174 #10151b; }
+.traj-result { padding: 10px 16px; }
+.traj-result + .traj-result { border-top: 1px solid var(--traj-line); }
+.traj-result strong { color: var(--traj-muted); font-size: 12px; }
+.traj-output .traj-result pre { padding: 0; }
+.traj-results > p { margin: 0; padding: 10px 16px; color: var(--traj-muted); font-size: 13px; }
 .traj-key { color: #b7c5eb; }
 .traj-string { color: var(--traj-mint); }
 .traj-literal { color: var(--traj-amber); }
@@ -484,7 +504,5 @@ dialog::backdrop{backdrop-filter:none}
   .traj-toolbar { padding: 12px 16px; }
   .traj-scroll { padding-inline: 12px; }
   .traj-step { gap: 8px; }
-  .traj-tool-data { grid-template-columns: minmax(0,1fr); }
-  .traj-tool-data details:nth-child(even) { border-left: 0; border-top: 1px solid var(--traj-line); }
   .traj-message { font-size: 13px; }
 }

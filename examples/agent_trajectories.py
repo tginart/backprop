@@ -22,9 +22,13 @@ def make_steps(snapshot: str, counts: tuple[int, int]) -> list[dict]:
     calls = [{"tool_call_id": site, "function_name": "lookup_stock",
               "arguments": {"warehouse": site, "snapshot": snapshot}}
              for site in ("east", "west")]
-    results = [{"source_call_id": site, "content": json.dumps({
-        "warehouse": site, "snapshot": snapshot, "units": count})}
-               for site, count in reversed(list(zip(("east", "west"), counts)))]
+    results = []
+    for site, count in reversed(list(zip(("east", "west"), counts))):
+        stock = {
+            "warehouse": site, "snapshot": snapshot, "units": count,
+            "unit_serials": [f"{site}-{n:04d}" for n in range(1, count + 1)],
+        }
+        results.append({"source_call_id": site, "content": json.dumps(stock)})
     return [
         {"step_id": 1, "source": "system", "message": "Use the inventory snapshots supplied by the warehouse."},
         {"step_id": 2, "source": "user", "message": "How many units were in stock across both warehouses on April 18?"},

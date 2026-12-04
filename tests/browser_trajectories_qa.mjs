@@ -63,9 +63,15 @@ try {
     await low.click();
     const east = page.locator('[data-view-key="east"]');
     await east.getByText('Pending', {exact: true}).waitFor();
-    await east.getByText('Arguments', {exact: true}).focus();
+    const input = east.getByText('Input', {exact: true});
+    const output = east.getByText('Output', {exact: true});
+    const results = east.locator('.traj-results');
+    await input.focus();
     await page.keyboard.press('Enter');
     assert.match(await east.innerText(), /2026-04-17/);
+    assert.equal(await results.isVisible(), false);
+    await output.click();
+    await results.getByText('Waiting for output…').waitFor();
     const scroll = page.locator('.traj-scroll');
     await scroll.evaluate(node => { node.scrollTop = node.scrollHeight; });
     example.child.stdin.write('\n');
@@ -73,10 +79,13 @@ try {
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await page.locator('[data-atif-step="6"]').waitFor({state: 'attached'});
     assert(await scroll.evaluate(n => Math.abs(n.scrollHeight - n.clientHeight - n.scrollTop) < 5));
-    const output = east.getByText('Output', {exact: true});
-    await output.click();
+    await results.getByText(/east-0051/).waitFor();
     assert.match(await east.innerText(), /"units": 51/);
     assert.match(await east.innerText(), /"warehouse": "east"/);
+    await input.click();
+    assert.equal(await east.locator('.traj-input > code').isVisible(), false);
+    assert(await results.isVisible());
+    await input.click();
     await scroll.evaluate(node => {
         const turn = node.querySelector('[data-atif-step="2"]').closest('.traj-turn');
         node.scrollTop += turn.getBoundingClientRect().top - node.getBoundingClientRect().top;
@@ -84,14 +93,17 @@ try {
     await page.getByRole('button', {name: /Jump to latest/}).waitFor();
     const position = await scroll.evaluate(node => node.scrollTop);
     assert(position > 0);
-    const panes = east.locator('details');
-    const [argsBox, outputBox] = await Promise.all([panes.nth(0).boundingBox(), panes.nth(1).boundingBox()]);
-    assert(Math.abs(argsBox.y - outputBox.y) < 1 && argsBox.x + argsBox.width <= outputBox.x + 1);
+    await verifyCallLayout(east);
     await mkdir(dirname(screenshot), {recursive: true});
     await page.locator('.traj-layout').screenshot({path: screenshot});
     await output.focus();
     await page.keyboard.press('Space');
     await page.keyboard.press('Space');
+    const outputPosition = await results.evaluate(node => {
+        node.scrollTop = node.scrollHeight;
+        return node.scrollTop;
+    });
+    assert(outputPosition > 0);
     example.child.stdin.write('\n');
     await waitForLine(example.lines, 'Results: ');
     // Trigger the dashboard poll through its normal timer, keeping the reader focused.
@@ -100,7 +112,8 @@ try {
     await page.locator('[data-atif-step="7"]').waitFor({state: 'attached'});
     assert.equal(await scroll.evaluate(node => node.scrollTop), position);
     assert(await output.evaluate(node => node === document.activeElement && node.parentElement.open));
-    assert(await east.getByText('Arguments', {exact: true}).evaluate(node => node.parentElement.open));
+    assert(await input.evaluate(node => node.parentElement.open));
+    assert.equal(await results.evaluate(node => node.scrollTop), outputPosition);
     await page.getByRole('button', {name: /Jump to latest/}).click();
     assert(await scroll.evaluate(n => Math.abs(n.scrollHeight - n.clientHeight - n.scrollTop) < 5));
     await page.locator('[data-step-link="3"]').click();
@@ -128,11 +141,13 @@ try {
     const activeCard = await page.locator('.traj-choice[aria-current]').boundingBox();
     const strip = await page.locator('.traj-choices').boundingBox();
     assert(activeCard.x >= strip.x && activeCard.x + activeCard.width <= strip.x + strip.width + 1);
-    await east.getByText('Arguments', {exact: true}).click();
+    await input.click();
     await output.click();
-    const [mobileArgs, mobileOutput] = await Promise.all([panes.nth(0).boundingBox(), panes.nth(1).boundingBox()]);
-    assert(Math.abs(mobileArgs.x - mobileOutput.x) < 1 && mobileArgs.y + mobileArgs.height <= mobileOutput.y + 1);
-    assert(mobileOutput.x >= 0 && mobileOutput.x + mobileOutput.width <= 390);
+    await verifyCallLayout(east);
+    assert(await results.evaluate(n => n.scrollHeight > n.clientHeight && n.scrollWidth === n.clientWidth));
+    await output.click();
+    assert(await east.locator('.traj-input > code').isVisible());
+    assert.equal(await results.isVisible(), false);
     assert.deepEqual(errors, []);
     console.log('PASS: lazy browsing, live reader state, deep links, download, sibling navigation and responsive layout');
 } catch (error) {
@@ -142,4 +157,18 @@ try {
     await browser?.close();
     for (const child of children) child.kill();
     await rm(directory, {recursive: true, force: true});
+}
+
+/** Verify the adjacent input toggle and the full-width output at either viewport size. */
+async function verifyCallLayout(tool) {
+    const [name, toggle, header, output] = await Promise.all([
+        tool.locator('.traj-call-heading > code').boundingBox(),
+        tool.locator('.traj-input summary').boundingBox(),
+        tool.locator('.traj-tool-name').boundingBox(),
+        tool.locator('.traj-output').boundingBox(),
+    ]);
+    assert(toggle.x >= name.x + name.width && toggle.x < name.x + name.width + 20);
+    assert(toggle.y <= name.y + name.height && name.y <= toggle.y + toggle.height);
+    assert(Math.abs(output.width - header.width) < 1 && Math.abs(output.x - header.x) < 1);
+    assert(output.y >= header.y + header.height - 1);
 }

@@ -78,11 +78,11 @@ to switch groups. Missing coordinates appear as **No batch** or **No prompt grou
 
 The transcript loads when you select a rollout. Each user turn starts a section.
 Select a step number to put a shareable link to that step in the address bar.
-Use **Show tools** to toggle tool rows throughout the transcript. Expand
-**Arguments**, **Output**, or **Reasoning** with a click, Enter, or Space.
-Open both **Arguments** and **Output** to compare what the agent requested with
-what it received. The two panes sit side by side on desktop and stack on narrow
-screens. Results follow the recorded call ID. An empty result is marked **(empty output)**.
+Use **Show tools** to toggle tool rows throughout the transcript. Select **Input**
+beside a function name to reveal its arguments inline. Expand **Output** below
+the call to read its full-width result. Long outputs scroll inside the accordion.
+Both controls work independently with a click, Enter, or Space. Results follow
+the recorded call ID. An empty result is marked **(empty output)**.
 Independent observations appear on their original step.
 
 Live refresh follows new steps at the bottom. Scroll up to read an earlier
