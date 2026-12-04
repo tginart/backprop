@@ -1,5 +1,16 @@
 # Release notes
 
+## 0.1.6
+
+The run's **Trajectories** tab now searches all rollouts and shows 25 per page.
+Filter by status, batch, and prompt group. Sort by reward, rollout name, time
+logged, sample index, or training step. Only opening a rollout loads its transcript.
+
+Select a row to read the transcript full-screen. **Back to trajectories** restores
+your filters, sort order, results page, scroll position, and keyboard focus.
+Shared links still open the selected rollout or step directly.
+[Trajectory viewer](docs/interface.md#inspect-a-trajectory) · [PR 11](https://github.com/tginart/backprop/pull/11)
+
 ## 0.1.5
 
 Large runs now have a searchable **Trajectories** tab. Open a rollout to read
