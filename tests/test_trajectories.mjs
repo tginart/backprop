@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeEvents} from '../web/model.mjs';
 import {indexTrajectories, loadTrajectory, matchCalls} from '../web/trajectories.mjs';
+import {createTrajectoryViewer} from '../web/trajectory-view.mjs';
 
 import {validateTrajectory} from '../web/atif.mjs';
 
@@ -11,6 +12,23 @@ const calls = ['a','b','c'].map(id => ({tool_call_id: id, function_name: 'get', 
 const step = {step_id: 1, source: 'agent', message: '', tool_calls: calls};
 const results = [{source_call_id: 'b', content: ''}, {content: 'unbound'}, {source_call_id: 'a', content: '3'}];
 const doc = {...header, steps: [{...step, observation: {results}}]};
+
+test('batch and prompt selectors lead to the lowest-reward sibling in each group', () => {
+    const part = (rollout_id, batch_id, prompt_group_id, reward) => ({
+        kind: 'start', rollout_id, metadata: {batch_id, prompt_group_id, reward},
+    });
+    const run = {artifacts: [], trajectoryParts: [
+        part('success', 'train', 'a', 1), part('failed', 'train', 'a', 0),
+        part('other', 'train', 'b', 0.5), part('unknown', null, null, null),
+    ]};
+    const viewer = createTrajectoryViewer({});
+    const html = viewer.render(run, 'success');
+    assert.match(html, /<option value="failed" selected>train<\/option>/);
+    assert.match(html, /<option value="unknown"\s*>No batch<\/option>/);
+    assert.match(html, /<option value="other"\s*>b<\/option>/);
+    assert.deepEqual([...html.matchAll(/data-select-rollout="([^"]+)"/g)].map(m => m[1]), ['failed', 'success']);
+    assert.match(viewer.render(run, 'unknown'), /No prompt group/);
+});
 
 test('parallel results keep their call IDs, including empty and pending outputs', () => {
     const {calls, observations} = matchCalls(doc.steps[0]);

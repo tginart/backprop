@@ -71,16 +71,18 @@ constraints.
 ## Inspect a trajectory
 
 Open a run and select **Trajectories**, or choose **Open trajectory** beside a
-`trajectory.json` artifact file. The rollout list groups samples by batch and
-prompt group, with the lowest recorded reward first in each group. Rollouts
-without training coordinates appear under **No batch** or **No prompt group**.
-Select a sibling to compare its response to the same prompt.
+`trajectory.json` artifact file. The cards show the reward and completion status
+for each rollout of the same prompt, with the lowest recorded reward first.
+Select a card to read that sample. Use the batch and prompt group selectors
+to switch groups. Missing coordinates appear as **No batch** or **No prompt group**.
 
 The transcript loads when you select a rollout. Each user turn starts a section.
 Select a step number to put a shareable link to that step in the address bar.
 Use **Show tools** to toggle tool rows throughout the transcript. Expand
 **Arguments**, **Output**, or **Reasoning** with a click, Enter, or Space.
-Results follow the recorded call ID. An empty result is marked **(empty output)**.
+Open both **Arguments** and **Output** to compare what the agent requested with
+what it received. The two panes sit side by side on desktop and stack on narrow
+screens. Results follow the recorded call ID. An empty result is marked **(empty output)**.
 Independent observations appear on their original step.
 
 Live refresh follows new steps at the bottom. Scroll up to read an earlier

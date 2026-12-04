@@ -163,7 +163,14 @@ async function readArtifactResponse(file) {
   if(!response.ok)throw new Error('Could not read the artifact file.');
   return response;
 }
+function selectRollout(id) {
+  state.rollout = id;
+  state.step = '';
+  updateLink(true);
+  render();
+}
 const trajectoryViewer = createTrajectoryViewer({
+  selectRollout,
   read: async file => (await readArtifactResponse(file)).json(),
   registerDownload(file) {
     const id = `file-${++mediaSequence}`;
@@ -1182,13 +1189,7 @@ document.addEventListener('click', async event => {
       openRunPage(target.dataset.trajectoryRun, 'trajectories', target.dataset.trajectoryId);
       return;
     }
-    if (target.dataset.selectRollout) {
-      state.rollout = target.dataset.selectRollout;
-      state.step = '';
-      updateLink(true);
-      render();
-      return;
-    }
+    if (target.dataset.selectRollout) { selectRollout(target.dataset.selectRollout); return; }
     if(target.dataset.artifactCollection){state.artifactSelection={collection:target.dataset.artifactCollection,tab:'version'};updateLink(true);render();return;}
     if(target.dataset.artifactTab){state.artifactSelection.tab=target.dataset.artifactTab;updateLink(true);render();return;}
     if (target.dataset.sectionMenu) {sectionMenu(target,target.dataset.sectionMenu);return;}
