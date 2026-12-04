@@ -70,19 +70,23 @@ constraints.
 
 ## Inspect a trajectory
 
-The project **Artifacts** page groups trajectory files behind a **Trajectories**
-filter. Search by rollout ID, producing run, batch, or prompt group. Each page
-shows up to ten matching collections.
+Open a run and select **Trajectories**. Search across all rollouts by ID, name,
+batch, prompt group, sample index, or training step. Use the status, batch, and
+prompt group filters together to narrow the table. The table shows 25 results per
+page, with the lowest recorded rewards first. Use **Sort by** to change the order.
 
-Open a run and select **Trajectories**, or choose **Open trajectory** beside a
-`trajectory.json` artifact file. The cards show the reward and completion status
-for each rollout of the same prompt, with the lowest recorded reward first.
-Select a card to read that sample. Use the batch and prompt group selectors
-to switch groups. Missing coordinates appear as **No batch** or **No prompt group**.
+![The Trajectories tab showing a filtered page from a run with 3,002 rollouts](../assets/images/run-trajectories.png)
 
-Runs with more than eight rollouts have a searchable, paginated picker. Open the
-selected rollout name to switch samples or limit the results to its batch and
-prompt group. The transcript loads when you select a rollout. Each user turn starts a section.
+Select a row to open its full-page transcript. **Back to trajectories** returns
+to the same filters, sort order, page, and scroll position. You can also open a
+transcript directly from a shared link or the **Open trajectory** action next to
+a `trajectory.json` artifact file. On the project's **Artifacts** page, use the
+**Trajectories** filter to find these files by rollout ID, producing run, batch,
+or prompt group.
+
+![A full-page rollout with tool arguments beside the function and its expanded output below](../assets/images/trajectories.png)
+
+Each user turn starts a section.
 Select a step number to put a shareable link to that step in the address bar.
 Use **Show tools** to toggle tool rows throughout the transcript. Select **Input**
 beside a function name to reveal its arguments inline. Expand **Output** below
@@ -94,5 +98,3 @@ Independent observations appear on their original step.
 Live refresh follows new steps at the bottom. Scroll up to read an earlier
 turn and use **Jump to latest** to resume following it. **Download ATIF** saves
 the original imported file or the completed live rollout.
-
-![The run’s Trajectories tab with sample-02999 selected from 3,002 rollouts and its tool call expanded](../assets/images/run-trajectories.png)

@@ -164,14 +164,50 @@ async function readArtifactResponse(file) {
   if(!response.ok)throw new Error('Could not read the artifact file.');
   return response;
 }
+function savedTrajectoryList() {
+  const list = history.state?.trajectoryList;
+  return list?.run === state.runKey ? list : {};
+}
+
 function selectRollout(id) {
+  const list = {...savedTrajectoryList(), run:state.runKey, focus:id,
+    tableTop:app.querySelector('.traj-table-scroll')?.scrollTop || 0,
+    tableLeft:app.querySelector('.traj-table-scroll')?.scrollLeft || 0,
+    pageTop:app.querySelector('.run-page')?.scrollTop || 0,
+  };
+  history.replaceState({...history.state, trajectoryList:list}, '');
   state.rollout = id;
   state.step = '';
-  updateLink(true);
+  updateLink(true, {trajectoryList:list, trajectoryDepth:1});
   render();
 }
+
+/** A direct transcript link has no earlier list entry in this tab. */
+function backToTrajectories() {
+  if (history.state?.trajectoryDepth > 0) {
+    history.go(-history.state.trajectoryDepth);
+    return;
+  }
+  state.rollout = ''; state.step = '';
+  updateLink(false, {trajectoryList:savedTrajectoryList()});
+  render();
+}
+
+function restoreTrajectoryList(root) {
+  const saved = savedTrajectoryList();
+  const table = root.querySelector('.traj-table-scroll');
+  if (!table || !saved.focus) return;
+  const row = [...table.querySelectorAll('[data-select-rollout]')].find(link => link.dataset.selectRollout === saved.focus);
+  row?.focus({preventScroll:true});
+  table.scrollTop = saved.tableTop;
+  table.scrollLeft = saved.tableLeft;
+  root.querySelector('.run-page').scrollTop = saved.pageTop;
+}
+
 const trajectoryViewer = createTrajectoryViewer({
-  selectRollout,
+  onBrowse(filters) {
+    history.replaceState({...history.state, trajectoryList:{run:state.runKey, filters}}, '');
+  },
   read: async file => (await readArtifactResponse(file)).json(),
   registerDownload(file) {
     const id = `file-${++mediaSequence}`;
@@ -209,7 +245,7 @@ function persist() {
   const { project, view, xAxis, smoothing, smoothingMethod, logScale, columns, search, status, group } = state;
   try { localStorage.setItem(EXPLORATION_STORAGE_KEY, JSON.stringify({ presentationVersion: 2, project, view, xAxis, smoothing, smoothingMethod, logScale, columns, search, status, group, metricSearch:state.metricSearch, metricRegex:state.metricRegex, hiddenRuns: [...state.hiddenRuns], panelSettings: [...state.panelSettings], hiddenPanels: [...state.hiddenPanels], pinnedPanels: [...state.pinnedPanels], collapsedSections: [...state.collapsedSections], compactNavigation: state.compactNavigation, runColumns: state.runColumns, analysisPreferences: [...state.analysisPreferences], runColors: [...state.runColors], workspaceLayouts: [...state.workspaceLayouts], namedViews: [...state.namedViews], activeViews: [...state.activeViews], personalViews:[...state.personalViews], runKey:state.runKey, runTab:state.runTab })); preferenceError = ''; return true; } catch { preferenceError = 'Browser storage is unavailable. These workspace changes will not survive a reload.'; toast(preferenceError); return false; }
 }
-function updateLink(push = false) {
+function updateLink(push = false, entry = push ? {} : history.state) {
   const url = new URL(location.href), project = chosenProject();
   url.searchParams.delete('entity'); // Project IDs already include their entity.
   if (project) url.searchParams.set('project', project.id); else url.searchParams.delete('project');
@@ -225,7 +261,7 @@ function updateLink(push = false) {
   url.searchParams.set('view', state.view);
   if(CUSTOM_WORKSPACES)url.searchParams.set('nw',state.activeViews.get(state.project) || 'personal');
   else url.searchParams.delete('nw');
-  history[push ? 'pushState' : 'replaceState']({}, '', url);
+  history[push ? 'pushState' : 'replaceState'](entry, '', url);
   persist();
 }
 function toast(message) { const node = document.querySelector('#toast'); node.textContent = message; node.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => node.hidden = true, 3000); }
@@ -339,7 +375,14 @@ function render({restore = null} = {}) {
     replaceView(app, renderTopbar() + renderLoading());
     return;
   }
-  replaceView(app, `${renderTopbar()}<div class="shell ${state.compactNavigation ? 'compact-navigation' : ''}">${renderSidebar()}<main class="main ${['workspace','runs','run'].includes(state.view)?'workbench-main':''}">${renderMain()}</main></div>`);
+  const readerRun = state.view === 'run' && state.runTab === 'trajectories' && state.rollout
+    && model.runs.find(run => run.key === state.runKey && projectKey(run) === state.project);
+  if (readerRun) {
+    const error = state.error ? `<p class="notice error" role="alert">${e(state.error)}</p>` : '';
+    replaceView(app, `<main class="trajectory-page">${error}${trajectoryViewer.render(readerRun, state.rollout, state.step)}</main>`);
+  } else {
+    replaceView(app, `${renderTopbar()}<div class="shell ${state.compactNavigation ? 'compact-navigation' : ''}">${renderSidebar()}<main class="main ${['workspace','runs','run'].includes(state.view)?'workbench-main':''}">${renderMain()}</main></div>`);
+  }
   bindCharts(app);
   bindWorkspaceLayout(app,{layout:layout(),columns:state.columns,onCommit:()=>persist(),
     onMove:(metric,section,before)=>{movePanel(layout(),allPanels(projectRuns()),metric,section,before);state.pinnedPanels.delete(panelKey(state.project,metric));persist();render();},
@@ -350,7 +393,12 @@ function render({restore = null} = {}) {
   if (viewState) {
     const restoreScroll = restoreViewState(app, viewState);
     hydration.then(() => { if (revision === renderRevision) restoreScroll(); });
-  } else restoreFocus(app, focus);
+  } else if (readerRun) {
+    app.querySelector('.traj-detail-head h1')?.focus({preventScroll:true});
+  } else {
+    restoreFocus(app, focus);
+    restoreTrajectoryList(app);
+  }
 }
 
 /** Initial data read: show an honest waiting state without empty experiment UI.
@@ -1045,7 +1093,7 @@ function renderRunPage() {
 function renderRunContent(run, tab) {
   let content;
   if (tab === 'overview') content = `<div class="detail-overview">${[['State', run.state], ['Run ID', run.id], ['Project', run.project], ['Created', fullDate(run.created_at)], ['Last event', fullDate(run.updated_at)], ['Group', run.group || 'None'], ['Job type', run.job_type || 'None'], ['History rows', run.history.length], ['Events', run.eventCount]].map(([label, value]) => `<div><label>${e(label)}</label><p>${e(value)}</p></div>`).join('')}</div>${renderPinnedConfig(run)}${run.tags.length ? `<p style="margin-bottom:20px">${run.tags.map(tag => `<span class="tag">${e(tag)}</span>`).join(' ')}</p>` : ''}${run.notes ? `<pre class="json-view">${e(run.notes)}</pre>` : ''}<button class="btn" data-focus-run="${e(run.key)}">${icon('pulse')} Show this run's metrics</button>`;
-  else if (tab === 'trajectories') content = trajectoryViewer.render(run, state.rollout, state.step);
+  else if (tab === 'trajectories') content = trajectoryViewer.render(run, state.rollout, state.step, savedTrajectoryList().filters);
   else if (tab === 'console') content = run.console.length ? renderConsole(run.console) : '<div class="empty"><h2>No console messages.</h2><p>Messages sent with run.log_console() appear here.</p></div>';
   else if (tab === 'files' || tab === 'artifacts') content = renderRunFiles(run,tab);
   else { const data = tab === 'config' ? run.config : run.summary, values = new Map(flatten(data)), pins = tab === 'config' ? run.pinned_config_keys : []; content = `${pathNote([...values.keys()])}<div class="table-wrap"><table class="kv-table"><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody>${prioritizeConfigKeys([...values.keys()], pins).map(key => `<tr><td ${isPinnedConfigKey(key, pins) ? 'data-pinned-config="true" title="Pinned configuration"' : ''}>${isPinnedConfigKey(key, pins) ? icon('pin') + ' ' : ''}${e(key)}</td><td>${tab === 'summary' && (isRich(values.get(key)) || Array.isArray(values.get(key))) ? renderRichValue(values.get(key), `summary:${run.key}:${key}`, run.color) : valueCell(values.get(key))}</td></tr>`).join('') || '<tr><td colspan="2" class="dim">No values recorded.</td></tr>'}</tbody></table></div>`; }
@@ -1202,8 +1250,16 @@ document.addEventListener('click', async event => {
   if (link && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
     event.preventDefault();
     state.step = link.dataset.stepLink;
-    updateLink(true);
+    const entry = history.state || {};
+    updateLink(true, entry.trajectoryDepth ? {...entry, trajectoryDepth:entry.trajectoryDepth + 1} : entry);
     render();
+    return;
+  }
+  const rolloutRow = event.target.closest('[data-rollout-row]');
+  if (rolloutRow) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    selectRollout(rolloutRow.dataset.rolloutRow);
     return;
   }
   const target = event.target.closest('button, [data-action]'); if (!target) return;
@@ -1213,7 +1269,7 @@ document.addEventListener('click', async event => {
       openRunPage(target.dataset.trajectoryRun, 'trajectories', target.dataset.trajectoryId);
       return;
     }
-    if (target.dataset.selectRollout) { selectRollout(target.dataset.selectRollout); return; }
+    if (target.hasAttribute('data-back-trajectories')) { backToTrajectories(); return; }
     if (target.dataset.artifactScope) {
       state.artifactSelection = {catalog:target.dataset.artifactScope};
       state.artifactSearch = ''; state.artifactPage = null;

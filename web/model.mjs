@@ -201,7 +201,7 @@ export function normalizeEvents(input) {
         }
         break;
       }
-      case 'trajectory': (run.trajectoryParts ||= []).push(p); break;
+      case 'trajectory': (run.trajectoryParts ||= []).push({...p, timestamp:event.timestamp}); break;
       case 'artifact': appendArtifact(run, p, event.timestamp, eventIssues); break;
       case 'file': {
         const previous = run.files.findIndex(file => file.name === p.name);

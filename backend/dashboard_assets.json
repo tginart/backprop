@@ -70,6 +70,7 @@
   "tensorboard-replay.mjs",
   "tensorboard-summary.mjs",
   "trajectories.mjs",
+  "trajectory-browser.mjs",
   "trajectory-view.mjs",
   "usa_110m.json",
   "usa_50m.json",

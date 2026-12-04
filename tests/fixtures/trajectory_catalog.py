@@ -25,7 +25,11 @@ def populate(directory: Path, count: int) -> None:
     events = []
     for i in range(count):
         name = f"sample-{i:05}"
-        metadata = {"rollout_id": name, "batch_id": "audit", "prompt_group_id": "stock"}
+        metadata = {
+            "rollout_id": name, "batch_id": f"audit-{i // 500 + 1:02}",
+            "prompt_group_id": "stock", "sample_index": i % 500,
+            "training_step": 240 + i // 500, "reward": 1,
+        }
         payload = {**manifest, "name": f"trajectory-{i:032x}", "artifact_id": name,
                    "metadata": {"trajectory": metadata}}
         events.append({**record, "event_id": name, "payload": json.dumps(payload)})
