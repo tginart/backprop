@@ -194,3 +194,21 @@ loaded into memory. A run can be absent or incomplete until its latest events ar
 visible; rerun the query after the next refresh.
 
 See [contributing](../CONTRIBUTING.md) to run the example tests.
+
+### Inspect two inventory-agent rollouts
+
+Start a local backend with `backprop serve .backprop/inventory`. In another
+terminal, run the example from this checkout.
+
+```bash
+python examples/agent_trajectories.py --mode online \
+    --config .backprop/inventory/connection.json --pause
+```
+
+Open **Inventory reconciliation → Trajectories → stale-snapshot**. At the
+first pause both warehouse calls are pending. Press Enter to record their
+outputs, then expand the east warehouse arguments and output. Its April 17
+snapshot explains the zero reward for the April 18 question. Press Enter again
+to finish and download the ATIF. Switch to **current-snapshot** to inspect the
+imported sibling with reward 1. Omit `--pause` for unattended execution, or run
+without arguments to produce an offline journal.

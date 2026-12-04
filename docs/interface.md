@@ -26,7 +26,7 @@ table. These are views of one project, not separate stores.
 
 Run visibility, filters and other exploration preferences belong to **this browser**.
 Custom panels, layout editing, named/shared workspaces, remote autosave and undo/redo
-are not available in 0.1.3.
+are not available in 0.1.4.
 
 ## Inspect logged values
 
@@ -67,3 +67,26 @@ axis. Missing contributors remain visible. The browser has a one-million-event w
 limit. See the [API support guide](python-api-support.md) for format and runtime
 requirements, and [dependency security](dependency-security.md) for renderer
 constraints.
+
+## Inspect a trajectory
+
+Open a run and select **Trajectories**, or choose **Open trajectory** beside a
+`trajectory.json` artifact file. The cards show the reward and completion status
+for each rollout of the same prompt, with the lowest recorded reward first.
+Select a card to read that sample. Use the batch and prompt group selectors
+to switch groups. Missing coordinates appear as **No batch** or **No prompt group**.
+
+The transcript loads when you select a rollout. Each user turn starts a section.
+Select a step number to put a shareable link to that step in the address bar.
+Use **Show tools** to toggle tool rows throughout the transcript. Select **Input**
+beside a function name to reveal its arguments inline. Expand **Output** below
+the call to read its full-width result. Long outputs scroll inside the accordion.
+Both controls work independently with a click, Enter, or Space. Results follow
+the recorded call ID. An empty result is marked **(empty output)**.
+Independent observations appear on their original step.
+
+Live refresh follows new steps at the bottom. Scroll up to read an earlier
+turn and use **Jump to latest** to resume following it. **Download ATIF** saves
+the original imported file or the completed live rollout.
+
+![Backprop trajectory viewer](../assets/images/trajectories.png)

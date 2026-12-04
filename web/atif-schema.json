@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ATIF v1.8",
+  "$ref": "#/$defs/document",
+  "$defs": {
+    "part": {
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["type", "text"],
+          "properties": {"type": {"const": "text"}, "text": {"type": "string"}, "source": {"type": "null"}}
+        },
+        {
+          "type": "object",
+          "required": ["type", "source"],
+          "properties": {
+            "type": {"const": "image"},
+            "text": {"type": "null"},
+            "source": {
+              "type": "object",
+              "required": ["path", "media_type"],
+              "properties": {
+                "path": {"type": "string"},
+                "media_type": {"enum": ["image/png", "image/jpeg", "image/gif", "image/webp"]}
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type", "source"],
+          "properties": {
+            "type": {"const": "audio"},
+            "text": {"type": "null"},
+            "source": {
+              "type": "object",
+              "required": ["path", "media_type"],
+              "properties": {
+                "path": {"type": "string"},
+                "media_type": {
+                  "enum": [
+                    "audio/wav",
+                    "audio/mpeg",
+                    "audio/mp4",
+                    "audio/aac",
+                    "audio/ogg",
+                    "audio/flac",
+                    "audio/webm",
+                    "audio/aiff",
+                    "audio/mp3",
+                    "audio/mpga",
+                    "audio/x-mpeg",
+                    "audio/x-wav",
+                    "audio/wave",
+                    "audio/x-m4a",
+                    "audio/m4a",
+                    "audio/x-aac",
+                    "audio/x-flac",
+                    "audio/x-aiff"
+                  ]
+                },
+                "duration_sec": {"type": ["number", "null"]}
+              }
+            }
+          }
+        }
+      ]
+    },
+    "content": {"type": ["string", "array"], "items": {"$ref": "#/$defs/part"}},
+    "agent": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": {"type": "string"},
+        "version": {"type": "string"},
+        "model_name": {"type": ["string", "null"]},
+        "tool_definitions": {"type": ["array", "null"], "items": {"type": "object"}},
+        "extra": {"type": ["object", "null"]}
+      }
+    },
+    "tool": {
+      "type": "object",
+      "required": ["tool_call_id", "function_name", "arguments"],
+      "properties": {
+        "tool_call_id": {"type": "string"},
+        "function_name": {"type": "string"},
+        "arguments": {"type": "object"},
+        "extra": {"type": ["object", "null"]}
+      }
+    },
+    "subagentRef": {
+      "type": "object",
+      "properties": {
+        "trajectory_id": {"type": ["string", "null"]},
+        "trajectory_path": {"type": ["string", "null"]},
+        "session_id": {"type": ["string", "null"]},
+        "extra": {"type": ["object", "null"]}
+      }
+    },
+    "result": {
+      "type": "object",
+      "properties": {
+        "source_call_id": {"type": ["string", "null"]},
+        "content": {"anyOf": [{"$ref": "#/$defs/content"}, {"type": "null"}]},
+        "subagent_trajectory_ref": {"type": ["array", "null"], "items": {"$ref": "#/$defs/subagentRef"}},
+        "extra": {"type": ["object", "null"]}
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "properties": {
+        "prompt_tokens": {"type": ["integer", "null"]},
+        "completion_tokens": {"type": ["integer", "null"]},
+        "cached_tokens": {"type": ["integer", "null"]},
+        "cost_usd": {"type": ["number", "null"]},
+        "prompt_token_ids": {"type": ["array", "null"], "items": {"type": "integer"}},
+        "completion_token_ids": {"type": ["array", "null"], "items": {"type": "integer"}},
+        "logprobs": {"type": ["array", "null"], "items": {"type": "number"}},
+        "extra": {"type": ["object", "null"]}
+      }
+    },
+    "finalMetrics": {
+      "type": "object",
+      "properties": {
+        "total_prompt_tokens": {"type": ["integer", "null"]},
+        "total_completion_tokens": {"type": ["integer", "null"]},
+        "total_cached_tokens": {"type": ["integer", "null"]},
+        "total_cost_usd": {"type": ["number", "null"]},
+        "total_steps": {"type": ["integer", "null"]},
+        "extra": {"type": ["object", "null"]}
+      }
+    },
+    "step": {
+      "type": "object",
+      "required": ["step_id", "source", "message"],
+      "properties": {
+        "step_id": {"type": "integer", "minimum": 1},
+        "source": {"enum": ["system", "user", "agent"]},
+        "message": {"$ref": "#/$defs/content"},
+        "timestamp": {"type": ["string", "null"]},
+        "model_name": {"type": ["string", "null"]},
+        "reasoning_effort": {"type": ["string", "number", "null"]},
+        "reasoning_content": {"type": ["string", "null"]},
+        "tool_calls": {"type": ["array", "null"], "items": {"$ref": "#/$defs/tool"}},
+        "observation": {
+          "type": ["object", "null"],
+          "required": ["results"],
+          "properties": {"results": {"type": "array", "items": {"$ref": "#/$defs/result"}}}
+        },
+        "metrics": {"anyOf": [{"$ref": "#/$defs/metrics"}, {"type": "null"}]},
+        "llm_call_count": {"type": ["integer", "null"], "minimum": 0},
+        "is_copied_context": {"type": ["boolean", "null"]},
+        "extra": {"type": ["object", "null"]}
+      }
+    },
+    "document": {
+      "type": "object",
+      "required": ["schema_version", "agent", "steps"],
+      "properties": {
+        "schema_version": {"const": "ATIF-v1.8"},
+        "session_id": {"type": ["string", "null"]},
+        "trajectory_id": {"type": ["string", "null"]},
+        "agent": {"$ref": "#/$defs/agent"},
+        "steps": {"type": "array", "items": {"$ref": "#/$defs/step"}},
+        "notes": {"type": ["string", "null"]},
+        "continued_trajectory_ref": {"type": ["string", "null"]},
+        "final_metrics": {"anyOf": [{"$ref": "#/$defs/finalMetrics"}, {"type": "null"}]},
+        "subagent_trajectories": {"type": ["array", "null"], "items": {"$ref": "#/$defs/document"}},
+        "extra": {"type": ["object", "null"]}
+      }
+    }
+  }
+}
