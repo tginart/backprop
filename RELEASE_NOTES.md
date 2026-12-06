@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## 0.1.7
 
 Local and bucket dashboards now include **Mission Control**. Trainers can
 publish a custom canvas and live state, and expose typed knobs that operators

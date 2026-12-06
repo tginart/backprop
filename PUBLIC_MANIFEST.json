@@ -40,12 +40,12 @@
     {
       "path": "README.md",
       "bytes": 17745,
-      "sha256": "aa0f801134986aa6f40476ea0794c700238012452adf9a2f3e54a5267f5ddcbc"
+      "sha256": "24c75bf8977fd8f15190031db8de37cad5ec5036d0b181637c802df9cfc038d5"
     },
     {
       "path": "RELEASE_NOTES.md",
-      "bytes": 8009,
-      "sha256": "fab3344ed10e0a309f4a568a4d8bdc3dc7b4ef295073b9efa653645e6e2f3714"
+      "bytes": 8004,
+      "sha256": "cbfb242740338cbfcccd58c5a7ee11c6722cd4ce3fffc723c6f5b9e07acf13b4"
     },
     {
       "path": "SECURITY.md",
@@ -114,8 +114,8 @@
     },
     {
       "path": "backend/bucket/README.md",
-      "bytes": 5752,
-      "sha256": "8a35225b54035df80e92459083ca86e96c536d0f65bbadc26ae051a4e002e9a3"
+      "bytes": 5858,
+      "sha256": "30f106fdafe79a8185dfda78b20b6a754c2a1331ec5f90cc0f061a6e9625052c"
     },
     {
       "path": "backend/bucket/__init__.py",
@@ -415,7 +415,7 @@
     {
       "path": "docs/README.md",
       "bytes": 3159,
-      "sha256": "042a217cb6015b7c082be244bd416a40484ad78adbff8906ee9a8d698afc9fbb"
+      "sha256": "5281f967335259f995d48ccb129a8bd846b302be27cea0dc330af42a0bb58a3e"
     },
     {
       "path": "docs/backend-verification.md",
@@ -424,8 +424,8 @@
     },
     {
       "path": "docs/bucket-backend.md",
-      "bytes": 2927,
-      "sha256": "7fed6f9e19e1a9aaf62ada9ba5df793f4a2f68efa290a52f57922cf6f77b6bdd"
+      "bytes": 3033,
+      "sha256": "4d7a1ef3828487cc1c2a4dee6eb1b960603521553281be871c45c534e0e35abb"
     },
     {
       "path": "docs/compatibility.md",
@@ -460,17 +460,17 @@
     {
       "path": "docs/local-backend.md",
       "bytes": 8552,
-      "sha256": "2c86477b0e0a1c43bb8abdb10f603ae17060fd4a2ad42f7ed2e189313a66d8b3"
+      "sha256": "2a8111f140ae5ef36f4ad9b387cbc28f562c45f854551a8e87ea9c3d4d13e901"
     },
     {
       "path": "docs/python-api-support.md",
       "bytes": 38211,
-      "sha256": "9ba902d363f906d8f6ce6dcdf6998222870abd9b51b55098c92306f57b21d985"
+      "sha256": "48d3730a641efea5658065af1763075884a834f63612281ad071016dd47c415e"
     },
     {
       "path": "docs/updates.md",
-      "bytes": 3775,
-      "sha256": "cbc12816cd4e24001019a8fad88d85f6d320b553b795eb5c115c18c4d375d560"
+      "bytes": 4070,
+      "sha256": "520ccc369bff58662cbf4d089f2a13f247e68d05d0354b69194e68d8203b1213"
     },
     {
       "path": "examples/README.md",
@@ -550,12 +550,12 @@
     {
       "path": "pyproject.toml",
       "bytes": 2046,
-      "sha256": "673100088ad34270664bc9e72488324a99d66e5fad7fe98582e204228310a93a"
+      "sha256": "e690215fce3e1a93090eb3f8e4f16f9963443397909bae47251faf6ac6f999b1"
     },
     {
       "path": "sdk/backprop/__init__.py",
       "bytes": 21154,
-      "sha256": "b188b117295330472db7ed0399d216786b261c36be4cf937d48b05d501eba05b"
+      "sha256": "4f7f6deeea00a6d9ee639e54b1b1015b7807a0628fbbcb5ac230e29589bcac18"
     },
     {
       "path": "sdk/backprop/__main__.py",
@@ -3925,7 +3925,7 @@
     {
       "path": "web/backends/foundry.js",
       "bytes": 10972,
-      "sha256": "2416a5f037f9a511abd540f51e0febf79b9a680467e1ef0673a56367d33e29a1"
+      "sha256": "e1b4d975da15f1f881406b5e2e5f399941d4343bcc8c2c868f026b20acbf1575"
     },
     {
       "path": "web/backends/gcp.js",
