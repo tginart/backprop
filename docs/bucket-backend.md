@@ -13,7 +13,10 @@ python -m pip install 'backprop-foundry[bucket,aws]'    # S3
 
 ## 2. Grant access
 
-Writers and viewers create and read objects; nothing is overwritten or deleted.
+Event and artifact writers create and read immutable objects. Mission Control also
+uses conditional replacements under `runs/` and `projects/`. On GCS grant the
+participating identities object create, get, list, and delete permissions for
+those prefixes so they can replace a generation. See [Mission Control](../README.md#mission-control).
 
 ```bash
 gcloud storage buckets add-iam-policy-binding gs://your-bucket \
@@ -62,4 +65,5 @@ The first start downloads every segment into
 - Each viewer refresh makes about 1 + projects + active runs list calls, plus a
   full listing of every run every five minutes.
 - Objects are never deleted. Compaction of small segments is future work.
-- The S3 adapter is not tested.
+- The Mission Control tests check S3 conditional requests against the SDK contract.
+  Cloud deployment tests require a separate bucket.

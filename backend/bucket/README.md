@@ -42,6 +42,8 @@ Stop requests go to their own prefix per training process
 | `_backprop/installation.json` | The installation ID, which namespaces journal acknowledgements. |
 | `events/project=<p>/run_id=<r>/<time>-<sha256>.parquet` | Run events. |
 | `control/project=<p>/run_id=<r>/instance=<i>/<time>-<sha256>.parquet` | Stop requests for one training process. |
+| `runs/<run_id>/` | Mission Control canvas, heartbeat, and versioned knob commands and receipts in `control/`. |
+| `projects/<project>/canvases/<canvas_id>.json` | Saved project canvas. |
 | `files/blobs/<sha256>/<name>` | Content-addressed media and artifact bytes. |
 | `files/artifact-resolutions/<key>.json` | First-writer-wins incremental artifact claims. |
 | `~/.cache/backprop/bucket/<hash>/` | Each machine's object cache and the viewer's `mirror.duckdb`. |

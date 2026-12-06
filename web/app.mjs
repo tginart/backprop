@@ -1,3 +1,5 @@
+import {MissionView} from './mission-control.mjs';
+import {knobMarkers} from './mission-widgets.mjs';
 import {withDeadline} from './network.mjs';
 import {CUSTOM_WORKSPACES, EXPLORATION_STORAGE_KEY} from './experience.mjs';
 import {renderLoggedPanel as renderTypedPanel,openPanelLibrary as showPanelLibrary,openLoggedPanelEditor as showLoggedPanelEditor} from './panel-bank.mjs';
@@ -119,6 +121,7 @@ state.tableFilters=tableFilters;
 let mediaSequence = 0;
 let appliedRunLink = false;
 let refreshTimer, toastTimer, request = null, applicationConfig = null;
+let missionView = null;
 let renderedViewScope = '', renderRevision = 0;
 const refreshRenderer = createRefreshRenderer(app, () => render());
 let workspaceSession=null,workspaceSessionError='',workspaceRead=Promise.resolve();
@@ -355,6 +358,11 @@ function render({restore = null} = {}) {
   const viewState = restore || (renderedViewScope === scope ? captureViewState(app) : null);
   const focus = viewState ? null : rememberFocus(app);
   renderedViewScope = scope;
+  if (missionView && (state.view !== 'run' || state.runTab !== 'mission-control' ||
+      missionView.run.key !== state.runKey || !state.auth?.authenticated)) {
+    missionView.destroy();
+    missionView = null;
+  }
   renderedCatalog=null;
   hideControlTooltip();
   document.querySelector('.action-menu')?.remove();
@@ -382,6 +390,13 @@ function render({restore = null} = {}) {
     replaceView(app, `<main class="trajectory-page">${error}${trajectoryViewer.render(readerRun, state.rollout, state.step)}</main>`);
   } else {
     replaceView(app, `${renderTopbar()}<div class="shell ${state.compactNavigation ? 'compact-navigation' : ''}">${renderSidebar()}<main class="main ${['workspace','runs','run'].includes(state.view)?'workbench-main':''}">${renderMain()}</main></div>`);
+  }
+  const missionRoot = app.querySelector('[data-mission-root]');
+  if (missionRoot) {
+    const run = model.runs.find(item => item.key === state.runKey);
+    missionView ??= new MissionView(run, state.auth.user || 'operator');
+    missionView.run = run;
+    missionRoot.append(missionView.root);
   }
   bindCharts(app);
   bindWorkspaceLayout(app,{layout:layout(),columns:state.columns,onCommit:()=>persist(),
@@ -646,6 +661,8 @@ function metricPanel(metric, runs, override = null) {
   const series = all.filter(series => !hidden.has(series.key));
   const axis=effectiveAxis(plottedRuns,ys,settings.xAxis);
   const options = { ...settings, title: settings.title || sourceMetric(metric), xLabel: settings.xLabel || axis.label, timeAxis:axis.timeAxis, mixedAxes:axis.mixedAxes, sharedWriters:plottedRuns.some(run=>run.writerLabel), zoom: state.zoom.get(metric) };
+  options.annotations = matchingRuns.slice(0, choices.groupBy ? undefined : maxRuns)
+    .flatMap(run => knobMarkers(run, axis.axis));
   options.groupBy=choices.groupBy;options.availableRuns=matchingRuns.length;options.shownRuns=choices.groupBy?groups.reduce((sum,g)=>sum+g.runs.length,0):Math.min(matchingRuns.length,maxRuns);
   return { all, series, options, spec: chartSpec(series, options), error };
 }
@@ -1073,7 +1090,13 @@ function renderPinnedConfig(run) {
  * Why this exists: run analysis needs a stable URL and full canvas, while quick
  * inspection deliberately pauses refresh in a modal over the project view.
  */
-const RUN_TABS = [['charts','Charts'],['overview','Overview'],['console','Logs'],['files','Files'],['artifacts','Artifacts'],['trajectories','Trajectories']];
+const BASE_RUN_TABS = [['charts','Charts'],['overview','Overview'],['console','Logs'],['files','Files'],['artifacts','Artifacts'],['trajectories','Trajectories']];
+function runTabs() {
+  return applicationConfig?.backend === 'local'
+    ? [BASE_RUN_TABS[0], ['mission-control','Mission Control'], ...BASE_RUN_TABS.slice(1)]
+    : BASE_RUN_TABS;
+}
+
 function openRunPage(key, tab = 'charts', rollout = '') {
   const run=model.runs.find(item=>item.key===key);if(!run)return;
   if(state.view!=='run')state.runReturn={view:state.view,page:state.runPage,snapshot:captureViewState(app)};
@@ -1085,9 +1108,9 @@ function renderRunPage() {
   const choices=analysis(), runs=selectAnalysisRuns(projectRuns(),{sort:choices.sort,direction:choices.direction}), run=runs.find(item=>item.key===state.runKey);
   if(!run)return '<div class="empty"><h2>Run unavailable.</h2><p>This run is absent from the current project snapshot.</p><button class="btn" data-view="workspace">Back to workspace</button></div>';
   const position=runs.indexOf(run), previous=runs[position-1], next=runs[position+1];
-  const tab=RUN_TABS.some(([key])=>key===state.runTab)?state.runTab:'charts';
-  const content=tab==='charts' ? renderWorkspace([run]) : renderRunContent(run,tab);
-  return `<article class="run-page"><button class="btn small exit-run" data-action="exit-run">${icon('left')} Exit single-run view</button><div class="breadcrumb"><button class="text-button" data-view="workspace">${e(run.project)}</button><span>/</span><span>Runs</span><span>/</span><strong>${e(run.id)}</strong></div><div class="page-heading"><div><h1><span class="dot" style="background:${run.color}"></span>${e(run.name)}</h1><p>${stateBadge(run)} · ${e(run.group || 'No group')} · Created ${e(compactDate(run.created_at))}</p></div><div class="heading-actions"><button class="icon-btn" data-copy="${e(location.href)}" aria-label="Copy run page link">${icon('copy')}</button><button class="icon-btn" data-run="${e(previous?.key || '')}" ${previous?'':'disabled'} aria-label="Previous run">${icon('left')}</button><button class="icon-btn" data-run="${e(next?.key || '')}" ${next?'':'disabled'} aria-label="Next run">${icon('chevron')}</button></div></div><nav class="view-tabs run-tabs" aria-label="Run details">${RUN_TABS.map(([key,label])=>`<button class="view-tab ${tab===key?'active':''}" data-run-tab="${key}" ${tab===key?'aria-current="page"':''}>${label}</button>`).join('')}</nav><div class="run-page-content">${content}</div><div class="detail-freshness">Loaded ${e(fullDate(state.fetchedAt))}. Display settings do not change logged values.</div></article>`;
+  const tab=runTabs().some(([key])=>key===state.runTab)?state.runTab:'charts';
+  const content=tab==='mission-control' ? '<div data-mission-root></div>' : tab==='charts' ? renderWorkspace([run]) : renderRunContent(run,tab);
+  return `<article class="run-page"><button class="btn small exit-run" data-action="exit-run">${icon('left')} Exit single-run view</button><div class="breadcrumb"><button class="text-button" data-view="workspace">${e(run.project)}</button><span>/</span><span>Runs</span><span>/</span><strong>${e(run.id)}</strong></div><div class="page-heading"><div><h1><span class="dot" style="background:${run.color}"></span>${e(run.name)}</h1><p>${stateBadge(run)} · ${e(run.group || 'No group')} · Created ${e(compactDate(run.created_at))}</p></div><div class="heading-actions"><button class="icon-btn" data-copy="${e(location.href)}" aria-label="Copy run page link">${icon('copy')}</button><button class="icon-btn" data-run="${e(previous?.key || '')}" ${previous?'':'disabled'} aria-label="Previous run">${icon('left')}</button><button class="icon-btn" data-run="${e(next?.key || '')}" ${next?'':'disabled'} aria-label="Next run">${icon('chevron')}</button></div></div><nav class="view-tabs run-tabs" aria-label="Run details">${runTabs().map(([key,label])=>`<button class="view-tab ${tab===key?'active':''}" data-run-tab="${key}" ${tab===key?'aria-current="page"':''}>${label}</button>`).join('')}</nav><div class="run-page-content">${content}</div><div class="detail-freshness">Loaded ${e(fullDate(state.fetchedAt))}. Display settings do not change logged values.</div></article>`;
 }
 
 function renderRunContent(run, tab) {
@@ -1202,7 +1225,7 @@ async function refresh({ refreshArchive = false } = {}) {
       const linkedView = new URLSearchParams(location.search).get('view');
       state.artifactSelection=Object.fromEntries(['collection','version','artifactTab','catalog'].filter(key=>new URLSearchParams(location.search).has(key)).map(key=>[key==='artifactTab'?'tab':key,new URLSearchParams(location.search).get(key)]));
       if (['overview','artifacts','workspace', 'runs', 'compare', 'data', 'setup','run'].includes(linkedView)) state.view = linkedView;
-      if (linked && linkedView==='run') {state.runKey=linked.key;const tab=new URLSearchParams(location.search).get('tab');state.runTab=RUN_TABS.some(([key])=>key===tab)?tab:'charts';}
+      if (linked && linkedView==='run') {state.runKey=linked.key;const tab=new URLSearchParams(location.search).get('tab');state.runTab=runTabs().some(([key])=>key===tab)?tab:'charts';}
       state.rollout = new URLSearchParams(location.search).get('rollout') || '';
       state.step = new URLSearchParams(location.search).get('step') || '';
       appliedRunLink = true;

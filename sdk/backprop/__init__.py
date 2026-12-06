@@ -25,6 +25,7 @@ from .config import Config
 from .settings import Settings, in_notebook
 from .run_calls import run_function as _run_function
 from .run import Run, resolve_settings
+from .mission_control import KnobUpdate
 from .transport import BackpropError, MemorySink, load_config, native_store, sync
 
 __version__ = "0.1.6"
@@ -485,7 +486,7 @@ def _finish_at_exit():
 
 
 atexit.register(_finish_at_exit)
-__all__ = ["init", "log", "finish", "join", "setup", "teardown", "define_metric", "log_artifact", "login", "sync",
+__all__ = ["KnobUpdate", "init", "log", "finish", "join", "setup", "teardown", "define_metric", "log_artifact", "login", "sync",
            "save", "restore", "use_artifact", "log_model", "use_model", "pin_config_keys", "mark_preempting",
            "run", "config", "summary", "Api", "Run", "Settings", "Config", "Error", "UsageError", "CommError", "AuthenticationError", "UnsupportedError", "UnsupportedFeatureError",
            "Table", "Histogram", "Image", "Audio", "Video", "Html", "Plotly", "Artifact", "Classes", "plot", "plot_table", "BackpropError", "MemorySink"]

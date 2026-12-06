@@ -19,6 +19,8 @@ import sqlite3
 import threading
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from backprop_backend.bucket.objects import FileObjects
+from backprop_backend.mission_webhook import parse_allowlist
 from backprop_backend.assets import asset_names, asset_path
 from .config import DEFAULT_PORT, MEDIA_RID, STREAM_RID, local_config
 from .database import LocalConflict, LocalDatabase, _write_durable
@@ -39,7 +41,8 @@ CSP = "; ".join([
 def create_server(directory: str | Path | None = None, *, host: str = "127.0.0.1",
                   port: int = DEFAULT_PORT,
                   write_connection: bool = True,
-                  database=None,
+                  database=None, mission_objects=None, webhook_allowlist: tuple | list = (),
+                  webhook_secret_env: str = "BACKPROP_WEBHOOK_SECRET",
                   handler_class: type[BaseHTTPRequestHandler] | None = None,
                   ) -> ThreadingHTTPServer:
     """
@@ -58,8 +61,14 @@ def create_server(directory: str | Path | None = None, *, host: str = "127.0.0.1
     else:
         write_connection = False
     server_class = _IPv6Server if ":" in host else ThreadingHTTPServer
+    rules = parse_allowlist(webhook_allowlist)
     server = server_class((host, port), handler_class or _Handler)
     server.daemon_threads = False
+    server.mission_objects = mission_objects
+    if mission_objects is None and directory is not None:
+        server.mission_objects = FileObjects(database.directory)
+    server.webhook_allowlist = rules
+    server.webhook_secret_env = webhook_secret_env
     server.database = database
     server.origin = f"http://{authority}:{server.server_port}"
     server.connection = local_config(server.origin, local_id=database.local_id)
@@ -75,7 +84,8 @@ def create_server(directory: str | Path | None = None, *, host: str = "127.0.0.1
 def running_server(directory: str | Path | None = None, *, host: str = "127.0.0.1",
                    port: int = 0,
                    write_connection: bool = True,
-                   database=None,
+                   database=None, mission_objects=None, webhook_allowlist: tuple | list = (),
+                   webhook_secret_env: str = "BACKPROP_WEBHOOK_SECRET",
                    handler_class: type[BaseHTTPRequestHandler] | None = None,
                    ) -> Iterator[ThreadingHTTPServer]:
     """
@@ -86,7 +96,9 @@ def running_server(directory: str | Path | None = None, *, host: str = "127.0.0.
     """
     server = create_server(directory, host=host, port=port,
                            write_connection=write_connection, database=database,
-                           handler_class=handler_class)
+                           handler_class=handler_class, mission_objects=mission_objects,
+                           webhook_allowlist=webhook_allowlist,
+                           webhook_secret_env=webhook_secret_env)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -100,13 +112,16 @@ def running_server(directory: str | Path | None = None, *, host: str = "127.0.0.
 
 
 def serve(directory: str, *, host: str = "127.0.0.1", port: int = DEFAULT_PORT,
-          import_paths: list[str] | None = None) -> None:
+          import_paths: list[str] | None = None, webhook_allowlist=(),
+          webhook_secret_env: str = "BACKPROP_WEBHOOK_SECRET") -> None:
     """
     Purpose: Run the CLI dashboard until the user stops the process.
     Input: A data directory, loopback address, port, and optional journal paths.
     Output: A durable local installation and its startup instructions.
     """
-    with running_server(directory, host=host, port=port) as server:
+    with running_server(directory, host=host, port=port,
+                        webhook_allowlist=webhook_allowlist,
+                        webhook_secret_env=webhook_secret_env) as server:
         if import_paths:
             import_journals(server, import_paths)
         config = server.database.directory / "connection.json"
@@ -216,6 +231,9 @@ class _Handler(BaseHTTPRequestHandler):
             raise ValueError("Duplicate query parameters are not supported")
         if path == "/config.json" and self.command in {"GET", "HEAD"}:
             self._json(local_config(self.origin, local_id=self.server.database.local_id))
+        elif parsed.path.startswith("/api/runs/") and self.server.mission_objects is not None:
+            from backprop_backend.mission_http import handle
+            handle(self, parsed.path, query)
         elif path.startswith(STREAM_PATH):
             self._stream(path[len(STREAM_PATH):], query)
         elif path == "/api/v2/sqlQueries/execute" and self.command == "POST":

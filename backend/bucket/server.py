@@ -28,7 +28,8 @@ DEFAULT_REFRESH_S = 15.0
 @contextmanager
 def running_bucket_server(uri: str, *, host: str = "127.0.0.1", port: int = 0,
                           cache_dir: str | Path | None = None,
-                          refresh_s: float = DEFAULT_REFRESH_S,
+                          refresh_s: float = DEFAULT_REFRESH_S, webhook_allowlist=(),
+                          webhook_secret_env="BACKPROP_WEBHOOK_SECRET",
                           ) -> Iterator[ThreadingHTTPServer]:
     """
     Purpose: Run a dashboard server over a bucket for the life of the context.
@@ -52,7 +53,9 @@ def running_bucket_server(uri: str, *, host: str = "127.0.0.1", port: int = 0,
         added = mirror.refresh()
         print(f"Backprop bucket: {mirror.end_offset()} events ({added} new)", flush=True)
         with running_server(host=host, port=port, database=mirror,
-                            handler_class=_BucketHandler) as server:
+                            handler_class=_BucketHandler, mission_objects=objects,
+                            webhook_allowlist=webhook_allowlist,
+                            webhook_secret_env=webhook_secret_env) as server:
             server.bucket_uri = uri
             mirror.start_refresher(refresh_s)
             yield server
@@ -63,7 +66,8 @@ def running_bucket_server(uri: str, *, host: str = "127.0.0.1", port: int = 0,
 
 def serve_bucket(uri: str, *, host: str = "127.0.0.1", port: int = DEFAULT_PORT,
                  cache_dir: str | None = None, refresh_s: float = DEFAULT_REFRESH_S,
-                 import_paths: list[str] | None = None) -> None:
+                 import_paths: list[str] | None = None, webhook_allowlist=(),
+                 webhook_secret_env="BACKPROP_WEBHOOK_SECRET") -> None:
     """
     Purpose: Run the CLI dashboard over a bucket until the user stops it.
     Input: The installation URI, server options and optional journal paths.
@@ -71,7 +75,8 @@ def serve_bucket(uri: str, *, host: str = "127.0.0.1", port: int = DEFAULT_PORT,
     """
     from backprop_backend.local.server import import_journals
     with running_bucket_server(uri, host=host, port=port, cache_dir=cache_dir,
-                               refresh_s=refresh_s) as server:
+                               refresh_s=refresh_s, webhook_allowlist=webhook_allowlist,
+                               webhook_secret_env=webhook_secret_env) as server:
         if import_paths:
             import_journals(server, import_paths)
         print(f"Backprop dashboard: {server.origin}/", flush=True)

@@ -60,8 +60,12 @@ export function chartSpec(series, options = {}) {
   if (!all.length) return null;
   const halfWidth = p => options.kind === 'bar' ? (p.width || 1) / 2 : 0;
   const extents = (p, axis) => [p[axis], ...(p[axis === 'x' ? 'errorX' : 'errorY'] || []), ...(axis === 'y' ? p.band || [] : []), ...(axis === 'y' && options.smoothing && options.showRaw !== false ? [p.raw] : [])].filter(value => finite(value) && (!(axis === 'x' ? options.logX : options.logScale) || value > 0));
-  const xMin = options.zoom?.[0] ?? options.xMin ?? all.reduce((min, p) => Math.min(min, ...extents(p, 'x').map(x => x + (p.offset || 0) - halfWidth(p))), Infinity);
-  const xMax = options.zoom?.[1] ?? options.xMax ?? all.reduce((max, p) => Math.max(max, ...extents(p, 'x').map(x => x + (p.offset || 0) + halfWidth(p))), -Infinity);
+  const annotationXs = (options.annotations || []).map(a => a.x)
+    .filter(x => finite(x) && (!options.logX || x > 0));
+  const annotatedMin = annotationXs.reduce((min, x) => Math.min(min, x), Infinity);
+  const annotatedMax = annotationXs.reduce((max, x) => Math.max(max, x), -Infinity);
+  const xMin = options.zoom?.[0] ?? options.xMin ?? all.reduce((min, p) => Math.min(min, ...extents(p, 'x').map(x => x + (p.offset || 0) - halfWidth(p))), annotatedMin);
+  const xMax = options.zoom?.[1] ?? options.xMax ?? all.reduce((max, p) => Math.max(max, ...extents(p, 'x').map(x => x + (p.offset || 0) + halfWidth(p))), annotatedMax);
   const shown = all.filter(p => p.x >= xMin && p.x <= xMax);
   const yy = (shown.length ? shown : all).flatMap(p => extents(p, 'y').map(y => options.logScale ? Math.log10(y) : y));
   let yMin = yy.reduce((min, y) => Math.min(min, y), Infinity), yMax = yy.reduce((max, y) => Math.max(max, y), -Infinity);
@@ -196,7 +200,9 @@ export function renderChart(spec, id = 'chart') {
     const fill = spec.kind === 'area' && points.length ? `<path d="${path(points, spec)} L${sx(points.at(-1).x, spec)},${_chartHeight(spec) - bottom} L${sx(points[0].x, spec)},${_chartHeight(spec) - bottom} Z" fill="${series.color}" opacity=".12" stroke="none"/>` : '';
     return `${variationBand(points,series,spec)}${fill}${raw}<path class="chart-line" d="${path(points, spec)}" stroke="${series.color}" stroke-width="1.8" ${series.dashed ? 'stroke-dasharray="5 3"' : ''}/>${markers}${errors}${points.length === 1 && !markers ? `<circle cx="${sx(points[0].x, spec)}" cy="${sy(points[0].y, spec)}" r="3" fill="${series.color}"/>` : ''}`;
   }).join('');
-  return `<svg class="chart-svg" viewBox="0 0 ${_chartWidth(spec)} ${_chartHeight(spec)}" role="img" tabindex="0" aria-label="${e(spec.title || 'Metric plot')}.${spec.xLabel ? ` X axis: ${e(spec.xLabel)}.` : ''}${spec.yLabel ? ` Y axis: ${e(spec.yLabel)}.` : ''} Arrow keys inspect points. Drag to zoom, double click or press zero to reset."><defs><clipPath id="clip-${e(id)}"><rect x="${left}" y="${T}" width="${width}" height="${height}"/></clipPath></defs><g class="axis">${grid}${ticks}${axisTitles}</g><g clip-path="url(#clip-${e(id)})" fill="none" stroke-linejoin="round" stroke-linecap="round">${shapes}<rect class="zoom-selection" y="${T}" height="${height}" fill="#8abbff" opacity=".13" visibility="hidden"/><line class="crosshair" y1="${T}" y2="${_chartHeight(spec) - bottom}" stroke="#839089" stroke-dasharray="3 3" visibility="hidden"/><g class="inspection-points" pointer-events="none"></g></g></svg><div class="chart-tooltip" role="status" popover="manual" tabindex="0" hidden></div>`;
+  const markers = (spec.annotations || []).filter(a => a.x >= spec.xMin && a.x <= spec.xMax)
+    .map(a => `<g class="knob-marker" aria-label="${e(a.label)}"><title>${e(a.label)}</title><line x1="${sx(a.x,spec)}" x2="${sx(a.x,spec)}" y1="${T}" y2="${T+height}" stroke="#e6b36e" stroke-dasharray="4 3"/><circle cx="${sx(a.x,spec)}" cy="${T+4}" r="3" fill="#e6b36e"/></g>`).join('');
+  return `<svg class="chart-svg" viewBox="0 0 ${_chartWidth(spec)} ${_chartHeight(spec)}" role="img" tabindex="0" aria-label="${e(spec.title || 'Metric plot')}.${spec.xLabel ? ` X axis: ${e(spec.xLabel)}.` : ''}${spec.yLabel ? ` Y axis: ${e(spec.yLabel)}.` : ''} Arrow keys inspect points. Drag to zoom, double click or press zero to reset."><defs><clipPath id="clip-${e(id)}"><rect x="${left}" y="${T}" width="${width}" height="${height}"/></clipPath></defs><g class="axis">${grid}${ticks}${axisTitles}</g><g clip-path="url(#clip-${e(id)})" fill="none" stroke-linejoin="round" stroke-linecap="round">${shapes}${markers}<rect class="zoom-selection" y="${T}" height="${height}" fill="#8abbff" opacity=".13" visibility="hidden"/><line class="crosshair" y1="${T}" y2="${_chartHeight(spec) - bottom}" stroke="#839089" stroke-dasharray="3 3" visibility="hidden"/><g class="inspection-points" pointer-events="none"></g></g></svg><div class="chart-tooltip" role="status" popover="manual" tabindex="0" hidden></div>`;
 }
 
 /** Render hover values with an explicit count and reachable additional series.
