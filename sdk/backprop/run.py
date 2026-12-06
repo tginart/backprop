@@ -27,6 +27,7 @@ from functools import wraps
 
 from collections.abc import Mapping
 from .config import Config, ConfigStatic, parse_config
+from .mission_control import MissionControl
 from .branching import through_step, visible_events
 from .data_types import Artifact, Encoder, Table
 from .errors import Error, UsageError
@@ -117,7 +118,7 @@ def resolve_settings(settings=None):
     return result
 
 
-class Run:
+class Run(MissionControl):
     """One run with W&B-shaped public properties and atomic local persistence."""
 
     @_cleanup_failed_initialization

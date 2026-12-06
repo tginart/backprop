@@ -73,3 +73,47 @@
 .graph-inspector { max-height:240px; margin-top:12px; }
 
 .table-explorer .partition-info{font-size:11px;margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid var(--border)}
+
+/* Mission Control uses the run page's dark palette and one grid per canvas. */
+.mission-control {padding:clamp(12px,2vw,28px); min-width:0}
+.mc-head,.mc-tools,.mc-progress,.mc-legend,.mc-meta,.mc-editor header {display:flex; align-items:center; flex-wrap:wrap; gap:10px}
+.mc-head,.mc-editor header,.mc-progress {justify-content:space-between}
+.mc-head {margin-bottom:18px}
+.mc-head h2,.mc-editor h2 {margin:0 0 8px; font-size:22px}
+.mc-meta,.mc-legend,.mc-events time {color:var(--muted); font-size:12px}
+.mc-heart,.mc-receipt,.mc-stat,.mc-diff,.mc-field input,.mc-widget td {font-variant-numeric:tabular-nums; font-family:ui-monospace,monospace}
+.mc-heart {text-transform:uppercase; letter-spacing:.08em}
+.mc-heart::before {content:""; display:inline-block; width:7px; height:7px; margin-right:6px; border-radius:50%; background:currentColor}
+.mc-heart.online {color:var(--teal)} .mc-heart.stale,.mc-receipt {color:var(--warning)}
+.mc-grid {display:grid; grid-template-columns:repeat(var(--mc-cols),minmax(0,1fr)); grid-auto-rows:var(--mc-row); gap:10px}
+.mc-widget {min-width:0; overflow:auto; border:1px solid var(--border); border-radius:7px; padding:14px; background:var(--surface)}
+.mc-widget h3 {margin:0 0 12px; font-size:14px}
+.mc-widget h3 span,.mc-diff,.mc-field.dirty {color:var(--warning)}
+.mc-stat {display:block; font-size:clamp(22px,3vw,38px); line-height:1.2}
+.mc-spark {width:100%; height:30px; color:var(--teal)}
+.mc-widget progress {width:100%; accent-color:var(--teal); margin-top:12px}
+.mc-widget table {width:100%; font-size:12px; border-collapse:collapse}
+.mc-widget th,.mc-widget td {padding:5px 8px; border-bottom:1px solid var(--line); text-align:left}
+.mc-widget fieldset {margin:12px 0; border:0; border-top:1px solid var(--border); padding:6px 0}
+.mc-widget legend,.mc-field small {color:var(--muted); font-size:12px}
+.mc-field {display:grid; grid-template-columns:minmax(0,1fr) minmax(70px,35%); align-items:center; gap:5px; margin:8px 0; overflow-wrap:anywhere}
+.mc-field small {grid-column:1/-1}
+.mc-field input,.mc-field select,.mc-widget input[data-reason] {min-width:0; max-width:100%}
+.mc-diff {white-space:pre-wrap; margin:8px 0; font-size:12px}
+.mc-widget .mc-tools {margin:8px 0}
+.mc-legend i {width:8px; height:8px; display:inline-block; border-radius:50%; margin-right:5px}
+.mc-events {padding:0; list-style:none}
+.mc-events li {padding:6px 0; border-bottom:1px solid var(--line)}
+.mc-events time {display:block}
+.mc-widget :is(p,h4) {overflow-wrap:anywhere}
+.mc-editor {width:min(620px,94vw); max-height:90vh; overflow:auto; padding:20px; color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:8px}
+.mc-editor::backdrop {background:#101319b3}
+.mc-editor label {display:block; margin:10px 0}
+.mc-editor textarea {width:100%; font:12px/1.4 ui-monospace,monospace}
+.mc-editor [role=alert] {color:var(--error)}
+.mc-editor [data-index] {padding:4px 0} .mc-editor [data-index] strong {margin-right:auto}
+@media(max-width:740px) {
+    .mc-grid {display:flex; flex-direction:column}
+    .mc-widget {max-height:65vh}
+    .mc-head {align-items:flex-start}
+}

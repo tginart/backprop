@@ -23,6 +23,7 @@ Each backend README explains its data flow, resources, authentication, and opera
 | [Bucket backend](bucket-backend.md) | Log directly to a GCS or S3 prefix and view it with a local dashboard. |
 | [Google Cloud setup](gcp-setup.md) | Deploy Cloud Run/Firestore/GCS resources, configure Google authentication, verify and clean up. |
 | [Using Backprop](interface.md) | Compare runs, explore charts and inspect logs, files and artifacts. |
+| [Mission Control](interface.md#mission-control) | Edit a run canvas, commit live knob changes and check the trainer's receipt. |
 | [Examples](../examples/README.md) | Run training, artifact pipelines, shared writers and offline sync. |
 
 ## Python SDK
@@ -30,6 +31,7 @@ Each backend README explains its data flow, resources, authentication, and opera
 | Guide | Use it for |
 | --- | --- |
 | [Python API support](python-api-support.md) | Find supported Python names, arguments and behavior. |
+| [Mission Control SDK](python-api-support.md#mission-control) | Publish live state, register knobs and apply changes at a training step. |
 | [Compatibility and migration](compatibility.md) | Adapt W&B logging code and understand Foundry differences. |
 | [Distributed logging](distributed-logging.md) | Coordinate shared writers, artifact finalization and stopping. |
 

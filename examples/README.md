@@ -6,6 +6,7 @@ SDK and your configured local or Foundry installation. They do not provision Fou
 | Example | What it demonstrates | Runs online? | Extra dependencies |
 | --- | --- | --- | --- |
 | [local_smoke.py](local_smoke.py) | One command starts the local dashboard, live metrics, table, Plotly and verified artifact download | Local server | None beyond the SDK |
+| [mission_control.py](mission_control.py) | A live canvas with four widgets and three trainer-defined knobs | Local server or bucket | None for local |
 | [seed_demo.py](seed_demo.py) | Four learning rates, scalar comparisons, incremental tables, confusion matrix, probability image and model artifacts | Optional | `media` |
 | [offline_sync.py](offline_sync.py) | Durable local logging, incremental tables, upload later and an empty repeated sync | Only with `--sync` | None beyond the SDK |
 | [resume_training.py](resume_training.py) | Save model state, then continue the same run in a separate invocation | Required | None beyond the SDK |
@@ -37,10 +38,24 @@ For a fast automated run without a browser launch:
 python examples/local_smoke.py --port 0 --steps 5 --interval 0.02 --no-open --exit-after-demo
 ```
 
-The remaining examples use `BACKPROP_CONFIG` for either backend. Local connections
-need no token. The Foundry credential instructions below apply to Foundry mode.
+## Try live knobs
+
+From this checkout, install the SDK with `python -m pip install .` and start
+`backprop serve .backprop/mission-demo`. In a second terminal at the checkout root, run
+
+```sh
+BACKPROP_CONFIG="$PWD/.backprop/mission-demo/connection.json" python examples/mission_control.py
+```
+
+Open the printed dashboard URL, select the `mission-demo` project and open the
+run's **Mission Control** tab. Change `rate` and select **Commit**. At its next
+step the trainer applies the new rate, the receipt shows the step, and the loss
+chart marks where the rate changed.
 
 ## Setup
+
+The remaining examples use `BACKPROP_CONFIG` for either backend. Local connections
+need no token. The Foundry credential instructions below apply to Foundry mode.
 
 Install Backprop into your training environment or Conda environment as described in the
 [Quick Start](../README.md#quick-start). From a checkout, installation with all

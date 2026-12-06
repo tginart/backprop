@@ -59,6 +59,73 @@ The installed CLI includes the dashboard assets and needs no source checkout.
 See [local setup, journal import, and backup/restore](docs/local-backend.md) and
 [backend verification](docs/backend-verification.md).
 
+### Mission Control
+
+Open a run in `backprop serve` and select **Mission Control**. The
+[trainer example](examples/README.md#try-live-knobs) publishes a four-widget
+canvas and three live knobs. The trainer can connect to the local server or
+access a shared bucket directly. Use **Edit canvas** to change bindings and grid
+positions, add, reorder or pin widgets, and save a run canvas or a named project
+view. Widget paths address nested JSON with dots. Timeseries keys use the names
+from `run.log`. Markdown accepts headings, bold text, inline code and HTTP(S) links.
+
+`run.define_canvas(spec)` writes `runs/<run_id>/canvas.json`. Pass
+`canvas_id="overview"` for `projects/<project>/canvases/overview.json`.
+`run.update_live_state(state)` replaces `live_state.json` with a UTC timestamp,
+a phase and a step. Publish every 5–15 seconds. The heartbeat turns stale after
+30 seconds and offline after 120. Supply an optional `events` array with
+UTC `timestamp`, `message`, and optional `kind` to retain warnings and
+rebalances in run history. A companion `live_update.json` lets the next
+heartbeat or dashboard read finish an interrupted publication with the original
+event IDs. Identical entries replay once. The same run ID in another entity or project
+gets a separate scoped prefix. The [v1 schemas](sdk/backprop/mission_schema.py)
+define the widget fields, knob types, and request limits.
+
+The trainer decides what each knob changes and when to apply it. See the
+[Python SDK reference](docs/python-api-support.md#mission-control) for both
+polling styles and the [dashboard guide](docs/interface.md#mission-control)
+for the operator workflow. The default `bucket_queue` transport needs no
+incoming trainer connection.
+The operator stages changes against the displayed version and commits them.
+One command can be pending at a time. At a safe point, call
+`run.poll_knobs(apply, applied_at_step=step)`. The callback receives all desired
+values and must assign them atomically. A callback exception records a rejection.
+For manual application, call `update = run.poll_knobs()`, apply
+`update.full_values`, then `run.ack_knobs(update, applied_at_step=step)`.
+Use `rejected_reason=...` to reject. Use one coordinator per run and make
+application idempotent by commit ID across restarts. Registering the same specs
+on resume returns the last active values.
+
+For webhooks, register `transport="webhook"` and
+`webhook={"url": "https://coordinator.example/knobs", "timeout_s": 5}`.
+Set `BACKPROP_WEBHOOK_SECRET` on the server and coordinator, then start
+`backprop serve DATA --webhook-allowlist coordinator.example`. The allowlist
+accepts exact hostnames or CIDRs. Use `--webhook-secret-env VAR` to select
+a different server-side key variable, and register the same `secret_env_var`. The server checks resolved addresses, pins the
+connection to a checked IP, and refuses redirects. The coordinator must verify
+`X-Backprop-Signature` as `sha256=<hex HMAC-SHA256(secret, timestamp + "." + raw_body)>`.
+Read the Unix timestamp from `X-Backprop-Timestamp`, check its freshness, and
+deduplicate `commit_id`. Return HTTP 200 with
+`version`, `active_values`, and preferably `applied_at_step` and `applied_at_utc`.
+The expected coordinator version counts successful applications. The operator
+version counts commits, including rejections. A timeout, HTTP 408/429, or
+server error leaves an explicit webhook pending for retry with its original
+commit ID. With `transport="auto"`, the server queues the same command if the
+coordinator is unreachable, returns one of those errors, or fails the allowlist
+check. Both consumers must share
+deduplication when a response can be lost.
+
+The per-run `control/` directory holds `knob_specs.json`, `knobs_desired.json`,
+`knobs_applied.json`, and `knob_events.jsonl`. Grant conditional replacement
+access on the mutable Mission Control objects to participating identities.
+The JSONL journal serializes competing viewers with a file lock, GCS generation,
+or S3 ETag precondition. Each commit and acknowledgment also enters Backprop
+history. Applied receipts supply chart markers. For HTTP clients, use
+`GET /api/runs/<id>/mission-control?project=<project>&entity=<entity>` and
+`POST /api/runs/<id>/knobs/commit` with the same scope and a JSON body containing
+`expected_version`, `patch`, and optional `author` and `reason`. A stale commit
+returns HTTP 409 with current state.
+
 ## Quick Start
 
 Requires Python 3.10 or newer. Install Backprop 0.1.6 in the environment that runs your

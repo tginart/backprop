@@ -13,7 +13,8 @@ python -m pip install 'backprop-foundry[bucket,aws]'    # S3
 
 ## 2. Grant access
 
-Writers and viewers create and read objects; nothing is overwritten or deleted.
+For event and artifact logging, grant access to create and read immutable objects.
+For example, a GCS trainer can use the following roles.
 
 ```bash
 gcloud storage buckets add-iam-policy-binding gs://your-bucket \
@@ -25,7 +26,15 @@ gcloud storage buckets add-iam-policy-binding gs://your-bucket \
 ```
 
 On a workstation, `gcloud auth application-default login` provides credentials.
-For S3, grant `s3:PutObject`, `s3:GetObject` and `s3:ListBucket` on the prefix.
+Mission Control also replaces objects under `runs/` and `projects/`. For GCS,
+give the participating trainer and dashboard identities permission to create,
+get, list and delete objects under those prefixes. The delete permission allows
+a conditional write to replace the previous generation.
+
+For S3, grant `s3:GetObject` and `s3:PutObject` on the installation's objects
+and `s3:ListBucket` on the bucket for the installation prefix. Bucket policies
+must permit conditional writes to the Mission Control objects.
+[Mission Control storage and transports](../README.md#mission-control)
 
 ## 3. Log from training jobs
 
@@ -62,4 +71,5 @@ The first start downloads every segment into
 - Each viewer refresh makes about 1 + projects + active runs list calls, plus a
   full listing of every run every five minutes.
 - Objects are never deleted. Compaction of small segments is future work.
-- The S3 adapter is not tested.
+- The Mission Control tests check S3 conditional requests against the SDK contract.
+  Cloud deployment tests require a separate bucket.

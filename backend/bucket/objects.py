@@ -2,8 +2,8 @@
 Purpose: Give the bucket backend one small immutable object-store interface.
 Input: A gs://, s3:// or file:// installation URI.
 Output: Create-only writes, reads and listings with retry-classified errors.
-Note: Keys are relative to the installation prefix. No adapter overwrites or
-    deletes an object, so writers need only object create and read access.
+Note: Immutable event and artifact writes are create-only. Mission Control
+    uses conditional replacement on its separate mutable keys.
 """
 from __future__ import annotations
 
@@ -106,6 +106,35 @@ class GcsObjects:
         self._bucket = client.bucket(bucket)
         self._exceptions = dependency("google.api_core.exceptions", "bucket")
 
+    def read_version(self, key: str) -> tuple[bytes | None, int | None]:
+        """Read bytes pinned to the generation returned with them."""
+        for _ in range(6):
+            try:
+                blob = self._bucket.get_blob(self.root + key, timeout=DEFAULT_TIMEOUT_S)
+            except Exception as error:
+                raise self._wrap(error, "read") from None
+            if blob is None:
+                return None, None
+            try:
+                return blob.download_as_bytes(if_generation_match=blob.generation,
+                                              timeout=DEFAULT_TIMEOUT_S), blob.generation
+            except (self._exceptions.PreconditionFailed, self._exceptions.NotFound):
+                continue
+            except Exception as error:
+                raise self._wrap(error, "read") from None
+
+        raise BucketError("The object generation keeps changing", retryable=True)
+
+    def replace_version(self, key: str, data: bytes, version: int | None) -> bool:
+        try:
+            self._bucket.blob(self.root + key).upload_from_string(
+                data, if_generation_match=version or 0, timeout=DEFAULT_TIMEOUT_S)
+        except self._exceptions.PreconditionFailed:
+            return False
+        except Exception as error:
+            raise self._wrap(error, "upload") from None
+        return True
+
     def put_create_only(self, key: str, *, data: bytes) -> bool:
         """
         Purpose: Create an object only if no object exists at the key.
@@ -172,6 +201,26 @@ class S3Objects:
         self.root = prefix + "/" if prefix else ""
         self.bucket = bucket
         self._client = client or dependency("boto3", "aws").client("s3")
+
+    def read_version(self, key: str) -> tuple[bytes | None, str | None]:
+        try:
+            response = self._client.get_object(Bucket=self.bucket, Key=self.root + key)
+            return response["Body"].read(), response["ETag"]
+        except Exception as error:
+            if _s3_code(error) in ("NoSuchKey", "404"):
+                return None, None
+            raise self._wrap(error, "read") from None
+
+    def replace_version(self, key: str, data: bytes, version: str | None) -> bool:
+        condition = {"IfMatch": version} if version else {"IfNoneMatch": "*"}
+        try:
+            self._client.put_object(Bucket=self.bucket, Key=self.root + key,
+                                    Body=data, **condition)
+        except Exception as error:
+            if _s3_status(error) in (409, 412):
+                return False
+            raise self._wrap(error, "upload") from None
+        return True
 
     def put_create_only(self, key: str, *, data: bytes) -> bool:
         try:
@@ -248,6 +297,29 @@ class FileObjects:
         self.directory = root
         self.directory.mkdir(parents=True, exist_ok=True)
 
+    def read_version(self, key: str) -> tuple[bytes | None, str | None]:
+        from hashlib import sha256
+        try:
+            data = self.get(key)
+        except FileNotFoundError:
+            return None, None
+        return data, sha256(data).hexdigest()
+
+    def replace_version(self, key: str, data: bytes, version: str | None) -> bool:
+        """Purpose: Compare and replace a complete file across server processes.
+        Input: A relative key, new bytes, and the previously observed digest.
+        Output: True if the file was durably replaced.
+        """
+        from backprop.process_lock import exclusive_lock
+        from backprop_backend.local.database import _write_durable
+        path = self._path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with (path.parent / ".mission.lock").open("a+b") as lock, exclusive_lock(lock):
+            if self.read_version(key)[1] != version:
+                return False
+            _write_durable(path, data)
+            return True
+
     def put_create_only(self, key: str, *, data: bytes) -> bool:
         """
         Purpose: Create a file only if it is absent, without a partial file.
@@ -280,7 +352,8 @@ class FileObjects:
              start_offset: str | None = None, max_results: int | None = None,
              timeout_s: float = DEFAULT_TIMEOUT_S) -> tuple[list[str], list[str]]:
         names = []
-        for path in self.directory.rglob("*"):
+        directory = self._path(prefix[:-1]) if prefix.endswith("/") else self.directory
+        for path in directory.rglob("*"):
             if path.is_file() and ".tmp-" not in path.name:
                 names.append(path.relative_to(self.directory).as_posix())
         keys, prefixes = [], set()

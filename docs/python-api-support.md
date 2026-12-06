@@ -172,7 +172,7 @@ dataclass fields.
 | Run/file/artifact/collection deletion, artifact `ttl`, collection `change_type` | Destructive administration and retention. |
 | `Object3D`, `box3d`, `Molecule`, `data_types.Bokeh`, `data_types.WBTraceTree` | Specialized formats and viewers. Model graphs and Plotly 3D have their own viewers. |
 | Diffusers, DSPy, Hugging Face autolog, KFP, Metaflow, OpenAI fine-tuning, Prodigy, Sacred, SageMaker, legacy TensorFlow hooks, Ultralytics | Unselected integration contracts. Explicit video logging works. |
-| `attach`, Reports, Slack/webhooks, `weave`, `wandb_workspaces` | Background-process attachment and separate hosted products. |
+| `attach`, Reports, hosted W&B Slack/webhook integrations, `weave`, `wandb_workspaces` | Background-process attachment and separate hosted products. |
 | GraphQL/protobuf/service internals, generated validators, debugger integration | W&B implementation machinery. |
 
 Foundry tokens and URLs replace W&B credentials and URLs. Content versions replace
@@ -417,6 +417,34 @@ secondary writers in a shared run. It retries a failed journal before deciding w
 request was already sent. Acknowledgment means that the callback ran; the primary
 controls the experiment's final state. A process missing from the current snapshot needs
 a later call, and the browser's stop dialog reports the primary process's request.
+
+## Mission Control
+
+These Backprop extensions work with a local server connection or a direct bucket
+connection. The trainer defines what a knob means and chooses a safe point to
+apply changes. Use one coordinator per run.
+
+| Run method | Behavior |
+| --- | --- |
+| `define_canvas(spec, *, canvas_id=None)` | Saves a run layout. Supply a canvas ID to save a named project view. Returns `None`. |
+| `update_live_state(state)` | Replaces the live snapshot and stamps it with the current UTC time. The phase defaults to `running` and the step defaults to `run.step`. Returns `None`. |
+| `register_knobs(specs, initial_values, *, transport="bucket_queue", webhook=None)` | Declares typed knobs and returns their active values. On resume, repeat the original registration to recover the last applied values. |
+| `poll_knobs(apply=None, *, applied_at_step=None)` | Returns a pending `backprop.KnobUpdate`, or `None`. With a callback, passes all desired values, then acknowledges success. A callback exception records a rejection and propagates to the caller. |
+| `ack_knobs(update, *, applied_at_step=None, rejected_reason=None)` | Records manual application at the supplied step (default `run.step`), or a rejection with the supplied reason. Returns the audit event. |
+
+Declare each knob's `name` and `kind` (`int`, `float`, `bool` or `enum`).
+Numeric knobs support `min`, `max` and `step`. Integer knob values and bounds
+range from `-(2**53 - 1)` to `2**53 - 1` so the browser can represent them
+exactly. Use an enum with string `choices` for larger identifiers.
+At a step boundary, `run.poll_knobs(apply, applied_at_step=step)` can hand the
+complete settings to a callback that assigns them together. For manual control,
+call `update = run.poll_knobs()`. When it returns an update, apply
+`update.full_values`, then call `run.ack_knobs(update, applied_at_step=step)`.
+The update also contains `patch`, `desired_version` and `commit_id`. Only one
+command can be pending. Use the commit ID to make retries safe across restarts.
+
+See the [runnable example](../examples/README.md#try-live-knobs) and the
+[queue and signed webhook setup](../README.md#mission-control).
 
 ## Agent trajectories
 

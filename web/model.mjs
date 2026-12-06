@@ -21,7 +21,7 @@ export const isRich = value => value && typeof value === 'object' && Boolean(val
 // ISO event timestamps retain microseconds, including timezone-offset inputs.
 // Use the same instant/event-ID ordering as Python rather than locale collation.
 const lexical = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-const instant = value => {
+export const instant = value => {
   const millis = Date.parse(value);
   if (!Number.isFinite(millis)) throw new Error('Invalid event timestamp');
   const fractional = String(value).match(/\.(\d+)(?:Z|[+-]\d\d:\d\d)$/)?.[1] || '';
@@ -79,7 +79,7 @@ export function normalizeEvents(input) {
     const key = runKey(event);
     if (!runs.has(key)) runs.set(key, { key, id: event.run_id, entity: event.entity || '', project: event.project || 'uncategorized', name: event.run_id,
       state: 'running', config: Object.create(null), summary: Object.create(null), tags: [], pinned_config_keys: [], group: '', job_type: '', history: [], definitions: Object.create(null), rich: Object.create(null), artifacts: [], used_artifacts: [], files: [], console: [],
-      writers: Object.create(null), writer_rich: Object.create(null), pending_artifacts: [], system: [], _publicSummary: Object.create(null), _publicDeleted: new Set(), _summarySnapshots: new Map(), control: null, stop_requests: [], _controlEvents: [], _writerEvents: [],
+      writers: Object.create(null), writer_rich: Object.create(null), pending_artifacts: [], system: [], _publicSummary: Object.create(null), _publicDeleted: new Set(), _summarySnapshots: new Map(), control: null, knobEvents: [], missionEvents: [], stop_requests: [], _controlEvents: [], _writerEvents: [],
       created_at: event.timestamp, _startedAt: null, updated_at: event.timestamp, eventCount: 0, _steps: new Map(), _tables: new Map(), _stats: new Map(), _artifactKeys: new Map() });
     const run = runs.get(key);
     const eventIssues = [];
@@ -105,6 +105,11 @@ export function normalizeEvents(input) {
       else for (const artifact of p.artifacts) appendArtifact(run, artifact, event.timestamp, eventIssues);
     }
     switch (event.type) {
+      case 'knob_event': run.knobEvents.push(p); break;
+      case 'mission_event': run.missionEvents.push(p); break;
+      case 'mission_phase':
+        run.missionEvents.push({timestamp:event.timestamp, message:p.phase + ' · step ' + p.step});
+        break;
       case 'run_start':
         if (run._startedAt === null) run.created_at = run._startedAt = event.timestamp;
         if (writer && !writer.primary && Object.values(run.writers).some(w => w.primary)) { Object.assign(run.config, p.config || {}); break; }

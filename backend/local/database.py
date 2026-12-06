@@ -151,6 +151,12 @@ class LocalDatabase:
                     [*[record[name] for name in FIELDS.split(",")], canonical],
                 )
 
+    def mission_history(self, project: str, entity: str, run_id: str) -> list:
+        """Read a bounded history tail for this run's live dashboard."""
+        from backprop_backend.mission_http import HISTORY_SQL
+        with self.connect() as connection:
+            return connection.execute(HISTORY_SQL, (project, entity, run_id)).fetchall()
+
     def end_offset(self) -> int:
         with self.connect() as connection:
             return connection.execute(

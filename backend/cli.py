@@ -19,6 +19,10 @@ def add_commands(commands: Any) -> None:
     serve.add_argument("--host", default="127.0.0.1", help="Loopback bind address (default: 127.0.0.1)")
     serve.add_argument("--port", type=int, default=8765, help="Local HTTP port (default: 8765; 0 chooses a free port)")
     serve.add_argument("--import-journals", action="append", default=[], metavar="PATH", help="Import journals without a change to source records")
+    serve.add_argument("--webhook-allowlist", action="append", default=[], metavar="HOST/CIDR",
+                       help="Allowed coordinator hosts or CIDRs (repeat or comma-separate; default: deny all)")
+    serve.add_argument("--webhook-secret-env", default="BACKPROP_WEBHOOK_SECRET",
+                       help="Server environment variable for the coordinator signing key")
     _add_bucket_options(serve)
     importer = commands.add_parser("import", help="Import journals into a local data directory or bucket")
     importer.add_argument("directory", help="Local backend data directory, or a gs:// or s3:// bucket URI")
@@ -32,11 +36,15 @@ def dispatch(args: Namespace) -> bool:
     if args.command == "serve" and is_bucket:
         from .bucket.server import serve_bucket
         serve_bucket(args.directory, host=args.host, port=args.port, cache_dir=args.cache_dir,
-                     refresh_s=args.refresh_s, import_paths=args.import_journals)
+                     refresh_s=args.refresh_s, import_paths=args.import_journals,
+                     webhook_allowlist=args.webhook_allowlist,
+                     webhook_secret_env=args.webhook_secret_env)
         return True
     if args.command == "serve":
         from .local.server import serve
-        serve(args.directory, host=args.host, port=args.port, import_paths=args.import_journals)
+        serve(args.directory, host=args.host, port=args.port,
+              import_paths=args.import_journals, webhook_allowlist=args.webhook_allowlist,
+              webhook_secret_env=args.webhook_secret_env)
         return True
     if args.command == "import" and is_bucket:
         from .bucket.server import running_bucket_server

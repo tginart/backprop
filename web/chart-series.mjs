@@ -35,12 +35,23 @@ export function splitRunWriters(run) {
   if (!writers.size) return [run];
   const result = [...writers].map(([id, writer]) => {
     const label = writer.label || id;
-    return {...run, key:JSON.stringify([run.key, 'writer', id]), name:`${run.name} / ${label}`,
+    return {...run, sourceRunKey:run.key, key:JSON.stringify([run.key, 'writer', id]), name:`${run.name} / ${label}`,
       writerId:id, writerLabel:label, history:streams.get(id) || []};
   });
-  if (streams.has(null)) result.push({...run, key:JSON.stringify([run.key, 'unattributed']), name:`${run.name} / Unattributed history`,
+  if (streams.has(null)) result.push({...run, sourceRunKey:run.key, key:JSON.stringify([run.key, 'unattributed']), name:`${run.name} / Unattributed history`,
     writerId:null, writerLabel:'Unattributed history', history:streams.get(null)});
   return result;
+}
+
+/** Return the original runs behind visible curves, once per run for receipts and axes. */
+export function visibleChartRuns(groups, series, runs) {
+  const visibleGroups = new Set(series.map(line => line.groupKey));
+  const runKeys = new Set();
+  for (const group of groups) {
+    if (!visibleGroups.has(group.key)) continue;
+    for (const run of group.runs) runKeys.add(run.sourceRunKey ?? run.key);
+  }
+  return runs.filter(run => runKeys.has(run.key));
 }
 
 /** Build one numeric contribution for each original canonical run in a group.

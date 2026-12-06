@@ -180,6 +180,11 @@ class BucketMirror:
                                     now=utc_now())
             self.ingest_written(written)
 
+    def mission_history(self, project: str, entity: str, run_id: str) -> list:
+        """Read a bounded history tail for this run's live dashboard."""
+        from backprop_backend.mission_http import HISTORY_SQL
+        return self._fetch_all(HISTORY_SQL, [project, entity, run_id])
+
     def end_offset(self) -> int:
         return self._high_water
 

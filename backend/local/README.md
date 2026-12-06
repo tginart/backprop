@@ -95,8 +95,9 @@ available files. [Local setup and imports](../../docs/local-backend.md) document
 offline branches, incomplete journals, and prefix-conflict behavior.
 
 For backup, flush training writers, stop the server, and copy the complete data
-directory, including the database, artifacts, and any remaining SQLite journal
-files. Restore that directory and restart the server against it. Browser-local
+directory, including the database, artifacts, any remaining SQLite journal
+files, and the Mission Control `runs/` and `projects/` directories.
+Restore that directory and restart the server against it. Browser-local
 preferences and SDK journals remain separate. See the
 [backup procedure](../../docs/local-backend.md#backup-and-restore).
 
