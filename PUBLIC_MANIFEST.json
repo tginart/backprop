@@ -314,8 +314,8 @@
     },
     {
       "path": "backend/mission.py",
-      "bytes": 16186,
-      "sha256": "272769a278f1b6553f21cb04327375f42388736477eb87762a4692b5169132cf"
+      "bytes": 16110,
+      "sha256": "2b8bde6e0c6aa290be8ebc9384cef8c69613b8b88fa9d6faccf04986012fbea1"
     },
     {
       "path": "backend/mission_http.py",
@@ -454,8 +454,8 @@
     },
     {
       "path": "docs/interface.md",
-      "bytes": 7038,
-      "sha256": "678aead1abf8d11c22ba4281489ac6e727480dfbf154878db5117d6cad2015a8"
+      "bytes": 7125,
+      "sha256": "97405f75436e96a866221213d37d28bc11f47a8a40e04197441733c0af5bd169"
     },
     {
       "path": "docs/local-backend.md",
@@ -464,8 +464,8 @@
     },
     {
       "path": "docs/python-api-support.md",
-      "bytes": 38072,
-      "sha256": "7287be5e403f6cac6b92d49fd8adb25667a1237e889cbb13b74bbc3fd75f0894"
+      "bytes": 38211,
+      "sha256": "9ba902d363f906d8f6ce6dcdf6998222870abd9b51b55098c92306f57b21d985"
     },
     {
       "path": "docs/updates.md",
@@ -1264,8 +1264,8 @@
     },
     {
       "path": "sdk/backprop/mission_schema.py",
-      "bytes": 8759,
-      "sha256": "91d2c1de64d9d8b32073b130ef50013ad93f0559a5d08f1af36efbe7bef54cad"
+      "bytes": 8910,
+      "sha256": "b6b07993eecd8664dcc31d7915818939a30bdd74b72aa26404fecdab3e1ee6e0"
     },
     {
       "path": "sdk/backprop/notebook_capture.py",
@@ -2839,8 +2839,8 @@
     },
     {
       "path": "tests/test_frontend_mission.mjs",
-      "bytes": 3626,
-      "sha256": "03585636cae7a14037689f7114e90a9de3896ddc429c0d105ec6016d147b67f8"
+      "bytes": 4319,
+      "sha256": "3d70beafaf67972fe1c150b37cd78e5ae752c97e79dd42a05c823b6a1957993f"
     },
     {
       "path": "tests/test_frontend_model.mjs",
@@ -2994,13 +2994,13 @@
     },
     {
       "path": "tests/test_mission_browser.py",
-      "bytes": 4543,
-      "sha256": "ff997fb738765c1c89a32094b094c74608d79b73f4cd2c1361d9f13bb8dc765e"
+      "bytes": 4785,
+      "sha256": "06bb37b4c9386a26796dd9b0c7ab4012a868b5ea9458e2c3fee9c4f8c084098d"
     },
     {
       "path": "tests/test_mission_control.py",
-      "bytes": 19407,
-      "sha256": "0e424808a87d7c34483a556373d024d3f8f8a12c07f5779d9a882cc49d51c2c2"
+      "bytes": 20426,
+      "sha256": "cfbcc6c18b99a947ea31b092c89b0128d910cd8823ed7b2b7a07b642af9bbcaa"
     },
     {
       "path": "tests/test_model_use.py",
@@ -4019,8 +4019,8 @@
     },
     {
       "path": "web/mission-control.mjs",
-      "bytes": 13332,
-      "sha256": "27281ffd32575ccd07a94d95da04fda0e9f1c3c14df4c7170527f03c970eb928"
+      "bytes": 13792,
+      "sha256": "0d344d68dd2d298c6d1da735f9c9a0005865da8d7497436c0c1253da1d08443a"
     },
     {
       "path": "web/mission-editor.mjs",
@@ -4029,8 +4029,8 @@
     },
     {
       "path": "web/mission-widgets.mjs",
-      "bytes": 9253,
-      "sha256": "1376d3e6c2f8ccd6e33bf6a49b92748252333998bf0ec8c6a82f9efb85bdc3a0"
+      "bytes": 9735,
+      "sha256": "78b99756d69ff75f9b3986618ef52997e841c8c41164c9ecf2fc08a08f6a0c7b"
     },
     {
       "path": "web/model.mjs",

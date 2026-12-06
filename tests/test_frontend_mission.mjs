@@ -33,6 +33,20 @@ test('all canvas widgets bind to telemetry, metrics, or accumulated table rows',
     assert.doesNotMatch(notes, /<img/);
 });
 
+test('timeseries keeps writer-local steps on separately labeled curves', () => {
+    const charts = new Map();
+    const shared = {...run, writers: {a: {label: 'Alpha'}, b: {label: 'Beta'}}, history: [
+        {_writer: 'a', _step: 0, loss: 1}, {_writer: 'b', _step: 0, loss: 100},
+        {_writer: 'a', _step: 1, loss: 0.5}, {_writer: 'b', _step: 1, loss: 90},
+    ]};
+    const html = renderWidget({type: 'timeseries', id: 'loss', keys: ['loss']},
+        data, shared, null, charts);
+    assert.match(html, /loss \/ Alpha/);
+    assert.match(html, /loss \/ Beta/);
+    assert.deepEqual(charts.get('loss').series.map(line => line.points.map(p => p.y)),
+        [[1, 0.5], [100, 90]]);
+});
+
 test('receipts map to recorded step, timestamp, runtime, and custom metric axes', () => {
     for (const [axis, x] of [['_step', 8], ['_runtime', 10], ['tokens', 80],
         ['_timestamp', Date.parse(receipt.applied_at_utc) / 1000]]) {

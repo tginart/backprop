@@ -34,7 +34,8 @@ or reuse it across runs in the same project, use Mission Control.
 Open a run in `backprop serve` and select **Mission Control**. The heartbeat
 shows how recently the trainer published live state. It turns stale after
 30 seconds and offline after 120. The canvas refreshes every five seconds by
-default, or at the interval set by the run.
+default, or at the interval set by the run. Timeseries charts label each shared
+writer separately so you can follow its own steps.
 
 In a control panel, edit a knob, review the old and new values, add an optional
 reason, and select **Commit**. **Pending** means the trainer has yet to confirm

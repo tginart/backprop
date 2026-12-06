@@ -433,7 +433,9 @@ apply changes. Use one coordinator per run.
 | `ack_knobs(update, *, applied_at_step=None, rejected_reason=None)` | Records manual application at the supplied step (default `run.step`), or a rejection with the supplied reason. Returns the audit event. |
 
 Declare each knob's `name` and `kind` (`int`, `float`, `bool` or `enum`).
-Numeric knobs support `min`, `max` and `step`; enum knobs take string `choices`.
+Numeric knobs support `min`, `max` and `step`. Integer knob values and bounds
+range from `-(2**53 - 1)` to `2**53 - 1` so the browser can represent them
+exactly. Use an enum with string `choices` for larger identifiers.
 At a step boundary, `run.poll_knobs(apply, applied_at_step=step)` can hand the
 complete settings to a callback that assigns them together. For manual control,
 call `update = run.poll_knobs()`. When it returns an update, apply

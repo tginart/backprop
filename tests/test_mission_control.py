@@ -65,6 +65,18 @@ class SchemaTests(unittest.TestCase):
                 schema.validate_values(REG, {field: value})
         schema.validate_values(REG, {"rate": 0.15})
 
+    def test_integer_knobs_round_trip_through_browser_numbers(self) -> None:
+        specs = {"specs": [{"name": "seed", "kind": "int"}]}
+        limit = 2**53 - 1
+        for sign in (-1, 1):
+            schema.validate_values(specs, {"seed": sign * limit})
+            with self.assertRaises(ValueError):
+                schema.validate_values(specs, {"seed": sign * (limit + 1)})
+        for bound in ("min", "max", "step"):
+            spec = {**specs["specs"][0], bound: limit + 1}
+            with self.subTest(bound=bound), self.assertRaises(ValueError):
+                schema.registration({**REG, "specs": [spec], "initial_values": {"seed": 0}})
+
     def test_allowlist_checks_all_answers_without_connecting(self) -> None:
         for host in ("127.0.0.1", "169.254.169.254", "::ffff:169.254.169.254"):
             rules = () if host == "127.0.0.1" else parse_allowlist([host])
@@ -86,11 +98,16 @@ class SchemaTests(unittest.TestCase):
             with patch.object(mission, "publish", side_effect=OSError("interrupted")):
                 with self.assertRaises(OSError):
                     mission.commit(PATCH)
-            state = mission.state()
-            self.assertEqual(state["version"], 1)
-            self.assertEqual(mission.poll()["patch"], PATCH["patch"])
-            mission.state()
+            pending = mission.poll()
+            self.assertEqual(pending["patch"], PATCH["patch"])
             self.assertEqual(len(native), 1)
+            ack = {"commit_id": pending["commit_id"], "desired_version": 1, "applied_at_step": 8}
+            with patch.object(mission, "publish", side_effect=OSError("interrupted")):
+                with self.assertRaises(OSError):
+                    mission.ack(ack)
+            self.assertIsNone(mission.poll())
+            self.assertEqual(mission.state()["knobs_applied"]["applied_at_step"], 8)
+            self.assertEqual(len(native), 2)
             other = Mission(objects, publish, project="other", entity="e", run_id="r")
             self.assertIsNone(other.poll())
             mission.canvas(CANVAS, "saved")

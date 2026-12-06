@@ -75,8 +75,12 @@ export class MissionView {
         if (field.matches('[data-reason]')) { this.reason = field.value; return; }
         if (!field.matches('[data-knob]')) return;
         const spec = this.data.knob_specs.specs.find(s => s.name === field.dataset.knob);
-        const value = spec.kind === 'bool' ? field.checked : spec.kind === 'enum' ?
+        let value = spec.kind === 'bool' ? field.checked : spec.kind === 'enum' ?
             field.value : field.value === '' ? null : Number(field.value);
+        if (spec.kind === 'int' && field.value &&
+            (!Number.isSafeInteger(value) || !/^[+-]?\d+$/.test(field.value))) {
+            value = field.value;
+        }
         this.stage(spec.name, value);
         field.closest('label').classList.toggle('dirty', this.draft.has(spec.name));
         this.updatePreview();
@@ -174,12 +178,15 @@ export class MissionView {
     updatePreview() {
         const active = this.data?.knobs_applied?.active_values || {};
         const stale = this.base !== null && this.base !== this.data.version;
+        const invalidInt = this.data.knob_specs?.specs.some(spec =>
+            spec.kind === 'int' && typeof this.draft.get(spec.name) === 'string');
         const preview = [...this.draft].map(([k, v]) => k + '  ' + active[k] + ' → ' + v).join('\n');
         for (const el of this.root.querySelectorAll('[data-diff]')) {
-            el.textContent = (stale ? 'Version changed. Discard edits and review the new values.\n' : '') + preview;
+            el.textContent = (stale ? 'Version changed. Discard edits and review the new values.\n' : '') +
+                (invalidInt ? 'Enter a whole number in digits between −9007199254740991 and 9007199254740991.\n' : '') + preview;
         }
         for (const btn of this.root.querySelectorAll('[data-commit]')) {
-            btn.disabled = this.busy || this.pending() || stale || !this.draft.size ||
+            btn.disabled = this.busy || this.pending() || stale || invalidInt || !this.draft.size ||
                 [...this.draft.values()].some(v => v === null || typeof v === 'number' && !Number.isFinite(v));
         }
     }

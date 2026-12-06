@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from jsonschema import Draft202012Validator, validators
 
 
+MAX_SAFE_INTEGER = 2**53 - 1
 STRICT_VALIDATOR = validators.extend(
     Draft202012Validator, type_checker=Draft202012Validator.TYPE_CHECKER.redefine(
         "integer", lambda checker, value: type(value) is int))
@@ -146,7 +147,7 @@ def registration(data: dict) -> dict:
         if ("choices" in spec) != (kind == "enum"):
             raise ValueError(f"{name}: only enum knobs require choices")
         for field in {"min", "max", "step"}.intersection(spec):
-            if not numeric or kind == "int" and type(spec[field]) is not int:
+            if not numeric or kind == "int" and not _is_safe_integer(spec[field]):
                 raise ValueError(f"{name}: invalid {field} for {kind}")
         if "min" in spec and "max" in spec and spec["min"] > spec["max"]:
             raise ValueError(f"{name}: min exceeds max")
@@ -171,7 +172,7 @@ def validate_values(specs: dict, values: dict, *, full: bool = False) -> None:
             continue
         if kind == "enum" and value in spec["choices"]:
             continue
-        if (kind == "int" and type(value) is int or
+        if (kind == "int" and _is_safe_integer(value) or
                 kind == "float" and type(value) in (int, float)):
             if spec.get("min", value) <= value <= spec.get("max", value):
                 if "step" not in spec:
@@ -180,3 +181,7 @@ def validate_values(specs: dict, values: dict, *, full: bool = False) -> None:
                 if offset % Fraction(str(spec["step"])) == 0:
                     continue
         raise ValueError(f"Value outside the registered {kind} specification for {name}")
+
+
+def _is_safe_integer(value: object) -> bool:
+    return type(value) is int and abs(value) <= MAX_SAFE_INTEGER

@@ -201,11 +201,11 @@ class Mission:
                 "version": events[-1]["desired_version"] if events else 0}
 
     def poll(self) -> dict | None:
-        desired = self._read("control/knobs_desired.json")
-        if not desired or desired["delivery"] != "bucket_queue":
+        events = self._journal()[-1]
+        if not events:
             return None
-        applied = self._read("control/knobs_applied.json")
-        if applied and desired["desired_version"] <= applied["resolved_version"]:
+        desired = events[-1]
+        if desired["status"] not in ("pending", "queued") or desired["delivery"] != "bucket_queue":
             return None
         schema.validate_values(self._read("control/knob_specs.json"),
                                desired["full_values"], full=True)

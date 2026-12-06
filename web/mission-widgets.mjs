@@ -5,6 +5,7 @@
  */
 import {COLORS, escapeHtml as e, instant, seriesFor, valueAtKey} from './model.mjs';
 import {chartSpec, renderChart} from './charts.mjs';
+import {splitRunWriters} from './chart-series.mjs';
 
 export const emptyCanvas = () => ({
     schema_version: 1, title: 'Mission Control', refresh_interval_s: 5,
@@ -87,8 +88,17 @@ export function renderWidget(widget, state, run, controls, charts) {
             const show = widget.show_knob_annotations !== false;
             const wall = show && events.some(v => v.status === 'applied' && v.applied_at_step == null);
             const axis = wall ? '_timestamp' : '_step';
-            const lines = widget.keys.map((name, i) => ({name, key: name,
-                color: COLORS[i % COLORS.length], points: seriesFor(run, name, {xAxis: axis})}));
+            const streams = splitRunWriters(run);
+            const lines = [];
+            for (const key of widget.keys) {
+                for (const stream of streams) {
+                    const points = seriesFor(stream, key, {xAxis: axis});
+                    if (stream.writerLabel && !points.length) continue;
+                    const name = stream.writerLabel ? key + ' / ' + stream.writerLabel : key;
+                    lines.push({key: JSON.stringify([key, stream.key]), name, points,
+                        color: COLORS[lines.length % COLORS.length]});
+                }
+            }
             const spec = chartSpec(lines, {title: widget.title, xLabel: wall ? 'Time' : 'Step',
                 timeAxis: wall, annotations: show ? knobMarkers(run, axis, events) : []});
             charts.set(widget.id, spec);
