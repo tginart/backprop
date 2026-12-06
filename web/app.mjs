@@ -27,7 +27,7 @@ import {renderRunComparer} from './run-comparer.mjs';
 import {chartDefaultsFields,readChartDefaults} from './chart-defaults.mjs';
 import { COLORS, normalizeEvents, metricKeys, seriesFor, tableAtStep, formatNumber as f, escapeHtml as e, finite, flatten, csv, projectKey, isRich, loggedValues, valueAtKey, definitionFor } from './model.mjs';
 import { smoothSeries } from './smoothing.mjs';
-import {splitRunWriters,effectiveAxis,groupedRunSeries} from './chart-series.mjs';
+import {splitRunWriters,effectiveAxis,groupedRunSeries,visibleChartRuns} from './chart-series.mjs';
 import { chartSpec, renderChart, bindChart } from './charts.mjs';
 import { analysisFields, runField, selectAnalysisRuns, groupRuns, aggregateSeries } from './run-analysis.mjs';
 import { openRunFilters } from './run-filter-editor.mjs';
@@ -654,15 +654,15 @@ function metricPanel(metric, runs, override = null) {
   try { all = groups.flatMap(group => ys.map((key, index) => {
     const lines = choices.groupBy ? groupedRunSeries(group.runs,key,{...settings,smoothing:0}) : group.runs.map(run => ({points:seriesFor(run,key,settings)}));
     return { name: ys.length > 1 ? `${group.name} · ${key}` : group.name,
-      color: group.runs[0].color, dashed:index > 0, key:`${group.key}:${key}`,
+      color: group.runs[0].color, dashed:index > 0, groupKey:group.key, key:`${group.key}:${key}`,
       points:choices.groupBy ? smoothSeries(aggregateSeries(lines,choices),settings) : lines[0].points };
   })).filter(series => series.points.length);
   }catch(problem){if(problem.code!=='SHARED_WRITER_LOCAL_AXIS')throw problem;all=[];error=problem.message;}
   const series = all.filter(series => !hidden.has(series.key));
-  const axis=effectiveAxis(plottedRuns,ys,settings.xAxis);
+  const visibleRuns = visibleChartRuns(groups, series, matchingRuns);
+  const axis=effectiveAxis(visibleRuns,ys,settings.xAxis);
   const options = { ...settings, title: settings.title || sourceMetric(metric), xLabel: settings.xLabel || axis.label, timeAxis:axis.timeAxis, mixedAxes:axis.mixedAxes, sharedWriters:plottedRuns.some(run=>run.writerLabel), zoom: state.zoom.get(metric) };
-  options.annotations = matchingRuns.slice(0, choices.groupBy ? undefined : maxRuns)
-    .flatMap(run => knobMarkers(run, axis.axis));
+  options.annotations = visibleRuns.flatMap(run => knobMarkers(run, axis.axis));
   options.groupBy=choices.groupBy;options.availableRuns=matchingRuns.length;options.shownRuns=choices.groupBy?groups.reduce((sum,g)=>sum+g.runs.length,0):Math.min(matchingRuns.length,maxRuns);
   return { all, series, options, spec: chartSpec(series, options), error };
 }

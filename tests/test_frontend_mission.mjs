@@ -6,6 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {knobMarkers, renderWidget} from '../web/mission-widgets.mjs';
+import {splitRunWriters, visibleChartRuns} from '../web/chart-series.mjs';
+import {groupRuns} from '../web/run-analysis.mjs';
 
 const receipt = {status: 'applied', desired_version: 1, commit_id: 'one',
     patch: {batch: 4}, previous_values: {batch: 2}, full_values: {batch: 4},
@@ -54,6 +56,21 @@ test('receipts map to recorded step, timestamp, runtime, and custom metric axes'
     }
     assert.deepEqual(knobMarkers(run, '_step', [{...receipt, status:'rejected'}]), []);
     assert.deepEqual(knobMarkers(run, '_step', [{...receipt, applied_at_step:null}]), []);
+});
+
+test('group limits and hidden curves exclude receipts from the chart domain', () => {
+    const shown = {...run, key: 'a', group: 'shown'};
+    const hidden = {...run, key: 'b', group: 'hidden'};
+    const excluded = {...run, key: 'c', group: 'excluded',
+        knobEvents: [{...receipt, applied_at_step: 100000}]};
+    const runs = [shown, hidden, excluded];
+    const groups = groupRuns(runs, 'run:group').slice(0, 2);
+    const visible = visibleChartRuns(groups, [{groupKey: groups[0].key}], runs);
+    assert.deepEqual(visible, [shown]);
+    assert.deepEqual(visible.flatMap(item => knobMarkers(item, '_step')).map(m => m.x), [8]);
+    const shared = {...shown, writers: {one: {}, two: {}}};
+    const streams = groupRuns(splitRunWriters(shared), '');
+    assert.deepEqual(visibleChartRuns(streams, streams.map(g => ({groupKey: g.key})), [shared]), [shared]);
 });
 
 test('live history patches a writer step without duplicating an archived row', async () => {

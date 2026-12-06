@@ -94,13 +94,38 @@ class Mission:
         return data
 
     def live(self, data: dict) -> dict:
+        """Purpose: Save a heartbeat and retain its events across interrupted writes.
+        Input: A complete live snapshot.
+        Output: The accepted snapshot and its native history events.
+        """
         schema.live_state(data)
-        key = self.prefix + "live_state.json"
+        while True:
+            idle = self._flush_live_update()
+            raw, base = self.objects.read_version(self.prefix + "live_state.json")
+            previous = json.loads(raw) if raw else {}
+            update = {"id": uuid.uuid4().hex, "base": base, "state": data,
+                      "events": self._live_events(previous, data)}
+            if self.objects.replace_version(self.prefix + "live_update.json", encode(update), idle):
+                break
+        self._flush_live_update()
+        return data
+
+    def _flush_live_update(self) -> int | str | None:
+        """Publish a durable update and return the version of the idle record."""
+        key = self.prefix + "live_update.json"
         while True:
             raw, token = self.objects.read_version(key)
-            previous = json.loads(raw) if raw else {}
-            if self.objects.replace_version(key, encode(data), token):
-                break
+            update = json.loads(raw) if raw else {}
+            if "state" not in update:
+                return token
+            if update["events"]:
+                self.publish(update["events"])
+            # Another reader may have published the same receipt and advanced the snapshot.
+            self.objects.replace_version(self.prefix + "live_state.json",
+                                         encode(update["state"]), update["base"])
+            self.objects.replace_version(key, encode({"completed": update["id"]}), token)
+
+    def _live_events(self, previous: dict, data: dict) -> list[dict]:
         events = []
         if previous.get("phase") != data["phase"]:
             events.append({"schema_version": 1, **self.scope, "type": "mission_phase",
@@ -111,9 +136,7 @@ class Mission:
             events.append({"schema_version": 1, **self.scope, "type": "mission_event",
                            "timestamp": item["timestamp"], "payload": item,
                            "event_id": "mission-" + hashlib.sha256(identity).hexdigest()})
-        if events:
-            self.publish(events)
-        return data
+        return events
 
     def register(self, data: dict) -> dict:
         schema.registration(data)
@@ -181,6 +204,7 @@ class Mission:
                         if event["status"] in ("applied", "rejected")), None)
         if not applied and specs:
             applied = self._initial(specs)
+        self._flush_live_update()
         live = self._read("live_state.json")
         heartbeat = "offline"
         if live:

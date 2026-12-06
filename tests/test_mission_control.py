@@ -114,6 +114,25 @@ class SchemaTests(unittest.TestCase):
             self.assertEqual(mission.state("saved")["canvas"], CANVAS)
             self.assertEqual(other.state()["project_canvases"], [])
 
+    def test_next_heartbeat_replays_interrupted_phase_with_original_identity(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            native = {}
+            attempts = []
+            def publish(events: list[dict]) -> None:
+                for event in events:
+                    attempts.append(event["event_id"])
+                    self.assertEqual(native.setdefault(event["event_id"], event), event)
+                if len(attempts) == 1:
+                    raise OSError("lost publication response")
+            mission = Mission(FileObjects(Path(root)), publish, project="p", entity="e", run_id="r")
+            live = {"phase": "warmup", "current_step": 0, "updated_at_utc": "2026-01-01T00:00:00Z"}
+            with self.assertRaises(OSError):
+                mission.live(live)
+            mission.live({**live, "phase": "train", "current_step": 1})
+            self.assertEqual(attempts[:2], [attempts[0], attempts[0]])
+            self.assertEqual([event["payload"]["phase"] for event in native.values()], ["warmup", "train"])
+            self.assertEqual(mission.state()["live_state"]["phase"], "train")
+
 
 class CloudObjectTests(unittest.TestCase):
     """Verify cloud precondition parameters without cloud credentials."""
@@ -284,7 +303,7 @@ class ApiTests(unittest.TestCase):
                 calls.append((raw, dict(self.headers), body))
                 if mode == "slow":
                     time.sleep(0.15)
-                code = 422 if mode == "reject" else 200
+                code = 422 if mode == "reject" else 504 if mode == "gateway" and len(calls) == 1 else 200
                 result = {"version": body["expected_version"] + 1,
                           "active_values": {**VALUES, **body["patch"]}, "applied_at_step": 11}
                 self.send_response(code)
@@ -329,6 +348,21 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(status, 422)
         self.assertIn("capacity exceeded", problem["message"])
         self.assertEqual(self.call("mission-control")[1]["knobs_applied"]["status"], "rejected")
+
+    def test_gateway_error_retries_the_original_webhook(self) -> None:
+        webhook, calls = self.coordinator("gateway")
+        self.call("knobs/register", {**REG, "transport": "webhook", "webhook": webhook})
+        self.assertEqual(self.call("knobs/commit", PATCH)[0], 504)
+        pending = self.call("mission-control")[1]["knobs_desired"]
+        status, result = self.call("knobs/retry", {"commit_id": pending["commit_id"]})
+        self.assertEqual((status, result["status"]), (200, "applied"))
+        self.assertEqual(calls[0][2], calls[1][2])
+
+    def test_auto_queues_original_command_after_gateway_error(self) -> None:
+        webhook, calls = self.coordinator("gateway")
+        self.call("knobs/register", {**REG, "transport": "auto", "webhook": webhook})
+        self.assertEqual(self.call("knobs/commit", PATCH)[0], 200)
+        self.assertEqual(self.call("knobs/poll")[1]["commit_id"], calls[0][2]["commit_id"])
 
     def test_auto_timeout_falls_back_with_same_identity(self) -> None:
         webhook, calls = self.coordinator("slow")

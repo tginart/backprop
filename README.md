@@ -75,7 +75,9 @@ from `run.log`. Markdown accepts headings, bold text, inline code and HTTP(S) li
 a phase and a step. Publish every 5–15 seconds. The heartbeat turns stale after
 30 seconds and offline after 120. Supply an optional `events` array with
 UTC `timestamp`, `message`, and optional `kind` to retain warnings and
-rebalances in run history. Identical entries replay once. The same run ID in another entity or project
+rebalances in run history. A companion `live_update.json` lets the next
+heartbeat or dashboard read finish an interrupted publication with the original
+event IDs. Identical entries replay once. The same run ID in another entity or project
 gets a separate scoped prefix. The [v1 schemas](sdk/backprop/mission_schema.py)
 define the widget fields, knob types, and request limits.
 
@@ -106,9 +108,11 @@ Read the Unix timestamp from `X-Backprop-Timestamp`, check its freshness, and
 deduplicate `commit_id`. Return HTTP 200 with
 `version`, `active_values`, and preferably `applied_at_step` and `applied_at_utc`.
 The expected coordinator version counts successful applications. The operator
-version counts commits, including rejections. An uncertain webhook can be retried
-with its original ID. With `transport="auto"`, unreachable or disallowed
-coordinators fall back to the queue with the same ID. Both consumers must share
+version counts commits, including rejections. A timeout, HTTP 408/429, or
+server error leaves an explicit webhook pending for retry with its original
+commit ID. With `transport="auto"`, the server queues the same command if the
+coordinator is unreachable, returns one of those errors, or fails the allowlist
+check. Both consumers must share
 deduplication when a response can be lost.
 
 The per-run `control/` directory holds `knob_specs.json`, `knobs_desired.json`,

@@ -39,8 +39,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 17503,
-      "sha256": "d001d1b263b60f4bf22aad76f0d35af086754597f7cf91b7142f757fcb666d6c"
+      "bytes": 17745,
+      "sha256": "aa0f801134986aa6f40476ea0794c700238012452adf9a2f3e54a5267f5ddcbc"
     },
     {
       "path": "RELEASE_NOTES.md",
@@ -314,8 +314,8 @@
     },
     {
       "path": "backend/mission.py",
-      "bytes": 16110,
-      "sha256": "2b8bde6e0c6aa290be8ebc9384cef8c69613b8b88fa9d6faccf04986012fbea1"
+      "bytes": 17422,
+      "sha256": "7358f994d5c212d61e7ef9cc85872c63fce49a4e72319e0aea70f906356193e5"
     },
     {
       "path": "backend/mission_http.py",
@@ -324,8 +324,8 @@
     },
     {
       "path": "backend/mission_webhook.py",
-      "bytes": 5587,
-      "sha256": "1743e8002eccf21798b64112a53ae0791e159bb9053fd5eee88661f98dd4089b"
+      "bytes": 5743,
+      "sha256": "91d77f8ce23eea6ba730647a00ede2a53e1bde1051eaae3f7c36c8f899472128"
     },
     {
       "path": "backend/provision.py",
@@ -2839,8 +2839,8 @@
     },
     {
       "path": "tests/test_frontend_mission.mjs",
-      "bytes": 4319,
-      "sha256": "3d70beafaf67972fe1c150b37cd78e5ae752c97e79dd42a05c823b6a1957993f"
+      "bytes": 5315,
+      "sha256": "2b79cfdb5ddf36b1191b5aa9da30fd6dbe96aecc353245d887b14f1363e81b97"
     },
     {
       "path": "tests/test_frontend_model.mjs",
@@ -2999,8 +2999,8 @@
     },
     {
       "path": "tests/test_mission_control.py",
-      "bytes": 20426,
-      "sha256": "cfbcc6c18b99a947ea31b092c89b0128d910cd8823ed7b2b7a07b642af9bbcaa"
+      "bytes": 22550,
+      "sha256": "1e6dc2fe5850dc8577f5a056f61e72af75498dc3e6b902b235cabf203a3ce781"
     },
     {
       "path": "tests/test_model_use.py",
@@ -3879,8 +3879,8 @@
     },
     {
       "path": "web/app.mjs",
-      "bytes": 167745,
-      "sha256": "2360e83207cf5d4b59b782d5ebc7cad0cd54ada7db5d8a1e6affb9044ef19a0d"
+      "bytes": 167798,
+      "sha256": "64cb9c6e87c98418c5acbb5ad93199d356fb785dd7354a33b1313f7a61246b0d"
     },
     {
       "path": "web/artifact-collections.mjs",
@@ -3949,8 +3949,8 @@
     },
     {
       "path": "web/chart-series.mjs",
-      "bytes": 5306,
-      "sha256": "827e91ad1928072110b482aefc2906b0c250b05d20146c967588d3258748da99"
+      "bytes": 5810,
+      "sha256": "a00a73567f16adcee7b33ce8ee722d216904fe446cbacc65b22744f193a8f57d"
     },
     {
       "path": "web/charts.mjs",

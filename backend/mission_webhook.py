@@ -80,7 +80,9 @@ def dispatch(webhook: dict, envelope: dict, allowlist: tuple, secret_env: str) -
         if response.status != 200:
             detail = raw.decode(errors="replace").replace(secret, "[redacted]")[:400]
             status = response.status if 400 <= response.status <= 599 else 502
-            raise DeliveryError(f"Coordinator HTTP {response.status}: {detail}", status)
+            transient = response.status >= 500 or response.status in (408, 429)
+            raise DeliveryError(f"Coordinator HTTP {response.status}: {detail}", status,
+                                unavailable=transient, uncertain=transient)
         if len(raw) > 256_000:
             raise DeliveryError("Coordinator response exceeds 256 KB", 502, uncertain=True)
         result = json.loads(raw)
