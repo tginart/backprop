@@ -32,6 +32,9 @@ def populate(directory: Path, count: int) -> None:
         }
         payload = {**manifest, "name": f"trajectory-{i:032x}", "artifact_id": name,
                    "metadata": {"trajectory": metadata}}
+        if i == count - 1:
+            payload["files"] = [{k: v for k, v in file.items()
+                                 if k != "trajectory_step_count"} for file in manifest["files"]]
         events.append({**record, "event_id": name, "payload": json.dumps(payload)})
     for i in range(13):
         name = f"task-summary-{i:02}"

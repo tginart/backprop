@@ -100,14 +100,18 @@ function stepCount(doc) {
  * Output: Markup for the run page and a post-render hydration hook.
  */
 export function createTrajectoryViewer({read, registerDownload, onBrowse}) {
-    let current, catalog;
+    let current, catalog, legacy;
     let showTools = true;
 
     function render(run, id, step, filters = {}) {
         const index = indexTrajectories(run);
         if (!id) {
             current = null;
-            catalog = index.size ? trajectoryBrowser(run, index, filters, onBrowse) : null;
+            if (!legacy || legacy.run !== run.key) {
+                legacy = {run:run.key, counts:new Map(), pending:null, error:''};
+            }
+            catalog = index.size
+                ? trajectoryBrowser(run, index, filters, onBrowse, legacy, read) : null;
             return catalog?.html || '<div class="empty"><h2>No trajectories logged</h2><p>Record a rollout or log a trajectory.json artifact to see it here.</p></div>';
         }
         catalog = null;

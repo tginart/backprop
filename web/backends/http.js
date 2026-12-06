@@ -319,6 +319,7 @@ export function createClient() {
     }
 
     function readMedia(descriptor, signal) {
+      if (descriptor._backprop_external_reference) throw new Error("External artifact bytes require the Python SDK and provider credentials; they are not stored in Backprop.");
       if (descriptor.dataset_rid !== config.media_dataset_rid || typeof descriptor.path !== 'string' ||
           !descriptor.path.startsWith('blobs/')) throw new Error('Invalid Backprop media reference.');
       const query = new URLSearchParams({branchName: descriptor.branch || config.branch || 'master'});
@@ -341,5 +342,5 @@ export function createClient() {
       mediaUrls.set(key, url);
       return url;
     }
-    return {initialize, getConfiguration, getWorkspaceIdentity, publishWorkspaceEvent, parseCsv, recordToEvent, loadRunControl, publishRunStop, loadWorkspace, getMediaUrl, getBackendPresentation, exportConfiguration};
+    return {initialize, getConfiguration, getWorkspaceIdentity, publishWorkspaceEvent, parseCsv, recordToEvent, loadRunControl, publishRunStop, loadWorkspace, readMedia, getMediaUrl, getBackendPresentation, exportConfiguration};
 }

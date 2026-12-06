@@ -39,7 +39,8 @@ export function indexTrajectories(run) {
     for (const artifact of run.artifacts) {
         for (const file of artifact.files.filter(isTrajectoryFile)) {
             const id = file.rolloutId;
-            index.set(id, {id, metadata: artifact.metadata?.trajectory || artifact.metadata || {},
+            index.set(id, {id, stepCount: file.trajectory_step_count,
+                metadata: artifact.metadata?.trajectory || artifact.metadata || {},
                 file, loggedAt: Date.parse(artifact.timestamp), finished: true, label: artifact.metadata?.trajectory?.rollout_id || artifact.name});
         }
     }
@@ -53,14 +54,21 @@ export function indexTrajectories(run) {
                 rollout.header = part.file;
                 rollout.loggedAt = Date.parse(part.timestamp);
                 break;
-            case 'step': rollout.steps.push(part); break;
+            case 'step':
+                rollout.steps.push(part);
+                rollout.stepCount = Math.max(rollout.stepCount ?? 0, part.step_id);
+                break;
             case 'observation': rollout.results.push(part); break;
             case 'finish':
                 rollout.file = part.file;
                 rollout.finished = true;
+                rollout.stepCount = part.step_count ?? rollout.stepCount;
                 if (part.reward != null) rollout.metadata.reward = part.reward;
                 break;
         }
+    }
+    for (const rollout of index.values()) {
+        if (!rollout.finished && rollout.header) rollout.stepCount ??= 0;
     }
     return index;
 }

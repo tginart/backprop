@@ -12,6 +12,17 @@
 import {escapeHtml as e, metricKeys} from './model.mjs';
 
 export const ARTIFACT_TABS = Object.freeze(['version', 'metadata', 'usage', 'files', 'lineage']);
+const TRAJECTORY_FILTERS = [
+    ['producer', 'Producing run', 'search', 'Name or ID'],
+    ['trainingStep', 'Training step', 'number', 'Any'],
+    ['batch', 'Batch', 'search', 'Any'],
+    ['promptGroup', 'Prompt group', 'search', 'Any'],
+    ['minSteps', 'Min steps', 'number', 'Any'],
+    ['maxSteps', 'Max steps', 'number', 'Any'],
+];
+export const ARTIFACT_LINK_KEYS = [
+    'collection', 'version', 'artifactTab', 'catalog', ...TRAJECTORY_FILTERS.map(([key]) => key),
+];
 const COLLECTION_PAGE_SIZE = 10;
 const present = value => value !== undefined && value !== null && value !== '';
 const versionName = artifact => present(artifact.version) ? (typeof artifact.version === 'number' ? `v${artifact.version}` : String(artifact.version)) : null;
@@ -49,7 +60,12 @@ export function artifactCollections(runs) {
     const collection = collections.get(key), artifactId = recordedId(artifact), version = versionName(artifact);
     const id = artifactId === null ? `unidentified:${JSON.stringify([runIdentity(run), index])}` : JSON.stringify([artifactId, version ?? artifact.digest ?? null]);
     if (!collection.versions.has(id)) collection.versions.set(id, {id, artifactId, identityRecorded:artifactId !== null, artifact, runs:[]});
-    collection.versions.get(id).runs.push(run);
+    const snapshot = collection.versions.get(id);
+    if (type === 'trajectory' && snapshot.runs.length && snapshot.runs[0] !== run) {
+      // Each producer can assign a different run-local rollout ID to the same file.
+      (snapshot.producerArtifacts ??= new Map()).set(run, artifact);
+    }
+    snapshot.runs.push(run);
   }
   return [...collections.values()].map(collection => ({...collection, versions:[...collection.versions.values()].map(version => ({...version, runs:uniqueRuns(version.runs)})).sort((a, b) => {
     const activity = String(b.artifact.created_at || b.artifact.timestamp || '').localeCompare(String(a.artifact.created_at || a.artifact.timestamp || ''));
@@ -111,34 +127,82 @@ function renderArtifactTab({tab, collection, version, relationships, date, rende
   const artifact = version.artifact;
   if (tab === 'metadata') return `<section><h3>Metadata</h3>${artifact.metadata && Object.keys(artifact.metadata).length ? `<pre class="json-view">${e(JSON.stringify(artifact.metadata, null, 2))}</pre>` : '<p class="dim">No metadata recorded for this version.</p>'}</section>`;
   if (tab === 'usage') return `<section><h3>Logged by</h3>${runLinks(relationships.producers, 'No producer run recorded.')}</section><section><h3>Used by</h3>${runLinks(relationships.consumers, 'No usage recorded in this project.')}</section>${ambiguityNotice(relationships)}`;
-  if (tab === 'files') return renderFiles({...version.runs[0], files:[], artifacts:[artifact], used_artifacts:[], pending_artifacts:[]}, 'artifacts');
+  if (tab === 'files') return renderFiles({...(version.producer || version.runs[0]), files:[], artifacts:[artifact], used_artifacts:[], pending_artifacts:[]}, 'artifacts');
   if (tab === 'lineage') return `<p class="dim">Producer and consumer relationships recorded in this project.</p><div class="detail-overview artifact-lineage"><section><h3>Producer runs</h3>${runLinks(relationships.producers, 'No producer run recorded.')}</section><section><h3>Artifact version</h3><p class="mono" style="overflow-wrap:anywhere">${e(qualifiedName(collection, version))}</p></section><section><h3>Consumer runs</h3>${runLinks(relationships.consumers, 'No consumer runs recorded.')}</section></div>${ambiguityNotice(relationships)}`;
   const files = Array.isArray(artifact.files) ? artifact.files : null, knownSizes = (files || []).filter(file => Number.isSafeInteger(file.size) && file.size >= 0);
   const size = files === null ? 'Not recorded' : knownSizes.length === files.length ? formatBytes(knownSizes.reduce((sum, file) => sum + file.size, 0)) : `${formatBytes(knownSizes.reduce((sum, file) => sum + file.size, 0))} recorded; ${files.length - knownSizes.length} file sizes unknown`;
   return `<section><h3>Version details</h3>${fields([['Qualified name', qualifiedName(collection, version)], ['Version', versionName(artifact)], ['Artifact ID', version.artifactId], ['Aliases', markup(tags(artifact.aliases))], ['Tags', markup(tags(artifact.tags))], ['Digest', artifact.digest], ['Created by', typeof artifact.created_by === 'string' ? artifact.created_by : artifact.created_by?.username], ['Created at', recordedDate(artifact.created_at || artifact.timestamp, date)], ['Logged by', markup(runLinks(relationships.producers, 'No producer run recorded.'))], ['Consumer runs', `${relationships.consumers.length}${relationships.unversionedConsumers.length ? ` confirmed; ${relationships.unversionedConsumers.length} usage records have no version` : ''}`], ['Files', files === null ? 'Not recorded' : files.length], ['Size', size]])}<h3>Description</h3><p class="artifact-description">${e(artifact.description || 'No description recorded for this version.')}</p></section>`;
 }
 
-/** Show a bounded collection list. The selected artifact can be outside this page. */
+function trajectoryFilterControls(selection, active) {
+    const fields = TRAJECTORY_FILTERS.map(([key, label, type, placeholder]) => {
+        const min = key === 'minSteps' || key === 'maxSteps' ? ' min="0"' : '';
+        return `<label>${label}<input type="${type}" data-artifact-filter="${key}"${min}
+            value="${e(selection[key] ?? '')}" placeholder="${placeholder}"></label>`;
+    });
+    return `<fieldset class="artifact-trajectory-filters"><legend>Trajectory filters</legend>
+        ${fields.join('')}<button class="btn small" data-clear-artifact-filters
+        ${active ? '' : 'disabled'}>Clear filters</button></fieldset>`;
+}
+
+function matchesStepRange(file, selection) {
+    const count = file.trajectory_step_count;
+    return Number.isSafeInteger(count) && count >= 0
+        && (!present(selection.minSteps) || count >= Number(selection.minSteps))
+        && (!present(selection.maxSteps) || count <= Number(selection.maxSteps));
+}
+
+/** Purpose: Match project filters on a single artifact version before pagination.
+ * Input: A collection, search text, and trajectory metadata filters.
+ * Output: Matching versions with the producer and file to open for each result.
+ */
+function matchingTrajectoryVersions(collection, query, selection) {
+    const contains = (value, text) => String(value ?? '').toLowerCase().includes(text);
+    const producerQuery = (selection.producer || '').trim().toLowerCase();
+    const batch = (selection.batch || '').trim().toLowerCase();
+    const group = (selection.promptGroup || '').trim().toLowerCase();
+    const byLength = present(selection.minSteps) || present(selection.maxSteps);
+    const versions = [];
+    for (const version of collection.versions) {
+        const producers = producerQuery ? version.runs.filter(run =>
+            contains(run.name, producerQuery) || contains(run.id, producerQuery)) : version.runs;
+        if (!producers.length) continue;
+        const producer = producers[0];
+        const artifact = version.producerArtifacts?.get(producer) || version.artifact;
+        const meta = artifact.metadata?.trajectory || artifact.metadata || {};
+        if (!contains(meta.batch_id, batch) || !contains(meta.prompt_group_id, group)) continue;
+        if (present(selection.trainingStep) && meta.training_step !== Number(selection.trainingStep)) continue;
+        if (query && ![`${collection.name} ${collection.type}`, meta.rollout_id, meta.batch_id,
+            meta.prompt_group_id, ...producers.flatMap(run => [run.name, run.id])]
+            .some(value => contains(value, query))) continue;
+        const file = artifact.files?.find(file => file.rolloutId && (!byLength || matchesStepRange(file, selection)));
+        if (byLength && !file) continue;
+        versions.push({...version, producer, artifact, file});
+    }
+    return versions;
+}
+
+/** Show a bounded collection list and the matching versions of a trajectory. */
 function collectionBrowser({collections, selected, search, selection, page, icon}) {
     const trajectories = collections.filter(item => item.type === 'trajectory');
     const scope = selection.catalog || (selected?.type === 'trajectory' ? 'trajectories' : 'artifacts');
     const isTrajectory = scope === 'trajectories';
     const source = isTrajectory ? trajectories : collections.filter(item => item.type !== 'trajectory');
     const query = search.trim().toLowerCase();
+    const filtered = isTrajectory && (query || TRAJECTORY_FILTERS.some(([k]) => present(selection[k])));
+    const matches = new Map();
     const matching = source.filter(item => {
-        if (!query || `${item.name} ${item.type}`.toLowerCase().includes(query)) return true;
-        return isTrajectory && item.versions.some(({artifact, runs}) => {
-            const meta = artifact.metadata?.trajectory || {};
-            return [meta.rollout_id, meta.batch_id, meta.prompt_group_id, ...runs.flatMap(r => [r.id, r.name])]
-                .some(value => String(value ?? '').toLowerCase().includes(query));
-        });
+        if (!filtered) return !query || `${item.name} ${item.type}`.toLowerCase().includes(query);
+        const versions = matchingTrajectoryVersions(item, query, selection);
+        if (versions.length) matches.set(item, versions);
+        return versions.length > 0;
     });
     const selectedIndex = selected ? matching.indexOf(selected) : -1;
     const last = Math.max(0, Math.ceil(matching.length / COLLECTION_PAGE_SIZE) - 1);
     const currentPage = Math.min(last, page ?? Math.max(0, Math.floor(selectedIndex / COLLECTION_PAGE_SIZE)));
     const offset = currentPage * COLLECTION_PAGE_SIZE;
     const visible = matching.slice(offset, offset + COLLECTION_PAGE_SIZE);
-    const current = selection.collection ? selected : visible[0];
+    const current = selection.collection && (!filtered || matches.has(selected)) ? selected : visible[0];
     const groups = [...new Set(visible.map(item => item.type))].sort();
     const filters = trajectories.length || isTrajectory ? `<div class="artifact-scopes" aria-label="Browse by kind">
         ${[['artifacts','Artifacts',collections.length - trajectories.length], ['trajectories','Trajectories',trajectories.length]].map(([key,label,count]) =>
@@ -146,21 +210,26 @@ function collectionBrowser({collections, selected, search, selection, page, icon
     const rows = groups.map(type => `<section class="artifact-type-group">
         ${isTrajectory ? '' : `<h3>${e(type)}</h3>`}
         ${visible.filter(c => c.type === type).map(c => {
-            const version = c.versions[0];
+            const versions = matches.get(c) || c.versions;
+            const version = versions.find(v => c === current && v.id === selection.version) || versions[0];
+            const producer = version.producer || version.runs[0];
             const name = isTrajectory ? version.artifact.metadata?.trajectory?.rollout_id || c.name : c.name;
-            const detail = isTrajectory ? version.runs[0].name || version.runs[0].id
+            const detail = isTrajectory ? producer.name || producer.id
                 : `${c.versions.length} ${c.versions.length === 1 ? 'version' : 'versions'}`;
             return `<button class="artifact-collection ${c === current ? 'active' : ''}" ${c === current ? 'aria-current="true"' : ''}
-                data-artifact-collection="${e(c.key)}" title="${e(name)}"><strong>${e(name)}</strong><span>${e(detail)}</span></button>`;
+                data-artifact-collection="${e(c.key)}" ${filtered ? `data-matched-version="${e(version.id)}"` : ''}
+                title="${e(name)}"><strong>${e(name)}</strong><span>${e(detail)}</span></button>`;
         }).join('')}</section>`).join('');
     const pager = last ? `<nav class="artifact-pager" aria-label="Collection pages">
         <button class="icon-btn" data-artifact-page="${currentPage-1}" aria-label="Previous collections" ${currentPage ? '' : 'disabled'}>${icon('left')}</button>
         <span>${offset+1}–${offset+visible.length} of ${matching.length.toLocaleString()}</span>
         <button class="icon-btn" data-artifact-page="${currentPage+1}" aria-label="Next collections" ${currentPage < last ? '' : 'disabled'}>${icon('chevron')}</button></nav>` : '';
     const label = isTrajectory ? 'Search trajectories' : 'Search artifact collections';
-    return {current, html:`<aside class="artifact-collections">${filters}<label class="search">${icon('search')}
+    return {current, versions:matches.get(current) || current?.versions || [], isTrajectory,
+        filtered, html:`<aside class="artifact-collections">${filters}<label class="search">${icon('search')}
         <input type="search" data-state="artifactSearch" aria-label="${label}" value="${e(search)}" placeholder="${isTrajectory ? 'Search trajectories' : 'Search artifacts'}"></label>
-        ${pager}<div class="artifact-list" data-view-key="collection-list">${rows || `<p class="dim">${query ? 'No matches.' : isTrajectory ? 'No trajectories in this project.' : 'No other artifact collections.'}</p>`}</div></aside>`};
+        ${isTrajectory ? trajectoryFilterControls(selection, filtered) : ''}
+        ${pager}<div class="artifact-list" data-view-key="collection-list">${rows || `<p class="dim">${filtered || query ? 'No matches.' : isTrajectory ? 'No trajectories in this project.' : 'No other artifact collections.'}</p>`}</div></aside>`};
 }
 
 /** Collection -> immutable version -> selected details tab, with local return.
@@ -170,15 +239,17 @@ function collectionBrowser({collections, selected, search, selection, page, icon
  */
 export function renderProjectArtifacts({runs, collections = artifactCollections(runs), selection = {}, search = '', page = null, icon, date, renderFiles}) {
   const selectedCollection = collections.find(item => item.key === selection.collection);
-  const {current, html:browser} = collectionBrowser({collections, selected:selectedCollection, selection, search, page, icon});
-  const selected = current?.versions.find(item => item.id === selection.version), version = selected || current?.versions[0];
+  const {current, versions, isTrajectory, filtered, html:browser} = collectionBrowser({collections, selected:selectedCollection, selection, search, page, icon});
+  const selected = versions.find(item => item.id === selection.version), version = selected || versions[0];
   const tab = ARTIFACT_TABS.includes(selection.tab) ? selection.tab : 'version';
-  const file = current?.type === 'trajectory' && version.artifact.files?.find(f => f.rolloutId);
+  const file = isTrajectory && (version?.file || version?.artifact.files?.find(f => f.rolloutId));
   const title = current?.type === 'trajectory' ? version.artifact.metadata?.trajectory?.rollout_id || current.name : current?.name;
-  const onlyTrajectories = !selection.collection && !search && collections.length && collections.every(c => c.type === 'trajectory');
-  const openTrajectory = file && tab !== 'files' ? `<button class="btn small" data-trajectory-run="${e(runIdentity(version.runs[0]))}" data-trajectory-id="${e(file.rolloutId)}">Open trajectory</button>` : '';
+  const onlyTrajectories = !isTrajectory && !selection.collection && !search && collections.length && collections.every(c => c.type === 'trajectory');
+  const openTrajectory = file && tab !== 'files' ? `<button class="btn small" data-trajectory-run="${e(runIdentity(version.producer || version.runs[0]))}" data-trajectory-id="${e(file.rolloutId)}">Open trajectory</button>` : '';
   const relationships = current ? artifactRelationships(runs, current, version) : null;
-  const warning = current && selection.version && !selected ? '<p class="notice">The selected version is unavailable. Showing the latest recorded version.</p>' : '';
+  const missingVersion = current && selection.version && !selected
+    && (!filtered || (selectedCollection === current && !current.versions.some(item => item.id === selection.version)));
+  const warning = missingVersion ? '<p class="notice">The selected version is unavailable. Showing the latest matching version.</p>' : '';
   const identityWarning = version && !version.identityRecorded ? '<p class="notice">No immutable artifact ID was recorded. This snapshot is shown separately; version and usage identity cannot be verified.</p>' : '';
-  return `<div class="project-artifacts">${browser}<section class="artifact-version-page">${current ? `<header class="artifact-version-heading"><div><span class="tag">${e(current.type)}</span><h2>${e(title)}</h2>${openTrajectory}</div><label>Version<select data-artifact-version aria-label="Artifact version">${current.versions.map(item => `<option value="${e(item.id)}" ${item === version ? 'selected' : ''}>${e(versionName(item.artifact) || 'Version not recorded')}${item.artifact.aliases?.length ? ' · ' + e(item.artifact.aliases.join(', ')) : ''}</option>`).join('')}</select></label></header>${warning}${identityWarning}<nav class="dialog-tabs artifact-tabs" role="tablist" aria-label="Artifact details">${ARTIFACT_TABS.map(name => `<button class="dialog-tab ${tab === name ? 'active' : ''}" role="tab" tabindex="${tab === name ? 0 : -1}" id="artifact-tab-${name}" aria-controls="artifact-tab-content" aria-selected="${tab === name}" data-artifact-tab="${name}">${name[0].toUpperCase() + name.slice(1)}</button>`).join('')}</nav><div id="artifact-tab-content" role="tabpanel" aria-labelledby="artifact-tab-${tab}">${renderArtifactTab({tab, collection:current, version, relationships, date, renderFiles})}</div>` : onlyTrajectories ? `<div class="empty"><h2>No other artifact collections</h2><button class="btn" data-artifact-scope="trajectories">Browse ${collections.length.toLocaleString()} trajectory collections</button></div>` : `<div class="empty">${icon('data')}<h2>${collections.length ? selection.collection ? 'The selected collection is unavailable' : 'Choose an artifact collection' : 'No artifacts logged'}</h2><p>Browse versions, aliases, metadata, files and their experiment relationships.</p></div>`}</section></div>`;
+  return `<div class="project-artifacts">${browser}<section class="artifact-version-page">${current ? `<header class="artifact-version-heading"><div><span class="tag">${e(current.type)}</span><h2>${e(title)}</h2>${openTrajectory}</div><label>Version<select data-artifact-version aria-label="Artifact version">${versions.map(item => `<option value="${e(item.id)}" ${item === version ? 'selected' : ''}>${e(versionName(item.artifact) || 'Version not recorded')}${item.artifact.aliases?.length ? ' · ' + e(item.artifact.aliases.join(', ')) : ''}</option>`).join('')}</select></label></header>${warning}${identityWarning}<nav class="dialog-tabs artifact-tabs" role="tablist" aria-label="Artifact details">${ARTIFACT_TABS.map(name => `<button class="dialog-tab ${tab === name ? 'active' : ''}" role="tab" tabindex="${tab === name ? 0 : -1}" id="artifact-tab-${name}" aria-controls="artifact-tab-content" aria-selected="${tab === name}" data-artifact-tab="${name}">${name[0].toUpperCase() + name.slice(1)}</button>`).join('')}</nav><div id="artifact-tab-content" role="tabpanel" aria-labelledby="artifact-tab-${tab}">${renderArtifactTab({tab, collection:current, version, relationships, date, renderFiles})}</div>` : filtered ? '<div class="empty"><h2>No matching trajectories</h2><p>Change or clear the filters to see results.</p></div>' : onlyTrajectories ? `<div class="empty"><h2>No other artifact collections</h2><button class="btn" data-artifact-scope="trajectories">Browse ${collections.length.toLocaleString()} trajectory collections</button></div>` : `<div class="empty">${icon('data')}<h2>${collections.length ? selection.collection ? 'The selected collection is unavailable' : 'Choose an artifact collection' : 'No artifacts logged'}</h2><p>Browse versions, aliases, metadata, files and their experiment relationships.</p></div>`}</section></div>`;
 }

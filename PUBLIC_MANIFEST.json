@@ -69,8 +69,8 @@
     },
     {
       "path": "assets/images/run-trajectories.png",
-      "bytes": 266768,
-      "sha256": "abb2dedfb15412994076d0c473157ca7e83b82b27fc923f848c765b4c89e4366"
+      "bytes": 276604,
+      "sha256": "367d925228f48e430853aedfffa15ee03d9e0fa7fc258546002cdcf0f527e4c6"
     },
     {
       "path": "assets/images/runs.png",
@@ -454,8 +454,8 @@
     },
     {
       "path": "docs/interface.md",
-      "bytes": 7125,
-      "sha256": "97405f75436e96a866221213d37d28bc11f47a8a40e04197441733c0af5bd169"
+      "bytes": 7893,
+      "sha256": "7055b49fac864dcdc0b03266f9c33344f66e46fced4fb0ab580c374fc8cbf0f8"
     },
     {
       "path": "docs/local-backend.md",
@@ -714,8 +714,8 @@
     },
     {
       "path": "sdk/backprop/artifact_logging.py",
-      "bytes": 9447,
-      "sha256": "8b8d1ff51b45f185cc0028408990c0bce4fde74fd18807dac45ebda187718442"
+      "bytes": 9068,
+      "sha256": "59254246a4c222e89083bca545d6d9019d1746d34cd13b795e8ae82a73f17136"
     },
     {
       "path": "sdk/backprop/artifact_operations.py",
@@ -754,8 +754,8 @@
     },
     {
       "path": "sdk/backprop/artifacts.py",
-      "bytes": 57058,
-      "sha256": "4329caf2659001aa9ff0f532a09347d15e2d0b0b2307addf00eb147263fc3ebe"
+      "bytes": 57365,
+      "sha256": "555218c2348644a4dc8530cb8d3ff330335fba263f6ea8db2c9265128b830b8f"
     },
     {
       "path": "sdk/backprop/branching.py",
@@ -1539,8 +1539,8 @@
     },
     {
       "path": "sdk/backprop/trajectories.py",
-      "bytes": 11562,
-      "sha256": "9a3a6947a98b3d2001c0f1761d913fb86dea3cc0310e6b0889c79580ce34cabc"
+      "bytes": 11947,
+      "sha256": "7d0b4fdafe53c0314b2b1d2abb51bd9342eca2bd68ff115713d9bca2bc3e1629"
     },
     {
       "path": "sdk/backprop/transport.py",
@@ -1804,8 +1804,8 @@
     },
     {
       "path": "tests/browser_trajectories_qa.mjs",
-      "bytes": 15712,
-      "sha256": "0095a87699462c600965d767529d412db433f9a95b4ff9b99a37b8c64f852fab"
+      "bytes": 18257,
+      "sha256": "06a07900661eff22f67fdc6666cd10760a9514b959322bb7c06cf3993ae99661"
     },
     {
       "path": "tests/checkpoint_replay_fixture.py",
@@ -1944,8 +1944,8 @@
     },
     {
       "path": "tests/fixtures/trajectory_catalog.py",
-      "bytes": 1968,
-      "sha256": "3cdd41e0815b16e222936a68373feed154cdde9269e2082e90a0b5603fb40d7c"
+      "bytes": 2155,
+      "sha256": "21a3d4a0c1acff2634d1fcf302c35e14097a426e9b15356fc13ceabd05acf28c"
     },
     {
       "path": "tests/fixtures/workflow-reference.mjs",
@@ -2874,8 +2874,8 @@
     },
     {
       "path": "tests/test_frontend_project_pages.mjs",
-      "bytes": 13281,
-      "sha256": "2ad50c4577dfdd57fefc30a64c93d4041e4ca0e018f7fa09845f8c4f7f6475d4"
+      "bytes": 15184,
+      "sha256": "b2ddc877bdb180cb42c83c62b6d9941c4f91375ea3f6abd6b02fdddab73e0af7"
     },
     {
       "path": "tests/test_frontend_run_control.mjs",
@@ -3729,13 +3729,13 @@
     },
     {
       "path": "tests/test_trajectories.mjs",
-      "bytes": 6015,
-      "sha256": "941bb5b0497ffbfcaf5e7b4f7623061669d53c7206029fd915dec32a5fdd6a5c"
+      "bytes": 8358,
+      "sha256": "53a3f4010e0421cfbbe4716db178755ab1f80b7a852f06a2d9ace5f9f3d32e38"
     },
     {
       "path": "tests/test_trajectories.py",
-      "bytes": 4767,
-      "sha256": "c4b0d3489195c9dc26f7dbd71583e61d644fd50d042742b5b2b97511eafa6515"
+      "bytes": 5663,
+      "sha256": "e512f6b8950ece87ce88eb8b387fc58132f2d973ec551b92913fbf6cae70ec70"
     },
     {
       "path": "tests/test_unsupported_surface.py",
@@ -3874,13 +3874,13 @@
     },
     {
       "path": "web/api.js",
-      "bytes": 549,
-      "sha256": "29e555d006206040a58e9b24f96d6a5b5fadc7ac6a316579c4ff08751a38900b"
+      "bytes": 560,
+      "sha256": "6d4e9331f0bfd088848d80eb541b6d8de8a98d1de5ab4d9c36fd48d7e5d21eb9"
     },
     {
       "path": "web/app.mjs",
-      "bytes": 167798,
-      "sha256": "64cb9c6e87c98418c5acbb5ad93199d356fb785dd7354a33b1313f7a61246b0d"
+      "bytes": 168646,
+      "sha256": "6e378f804465fea1817afd214be07c91006d9c6be75cfa461faeb359b2b55787"
     },
     {
       "path": "web/artifact-collections.mjs",
@@ -3934,8 +3934,8 @@
     },
     {
       "path": "web/backends/http.js",
-      "bytes": 19031,
-      "sha256": "9ef9480e0acf0c17e4a8ef7c07cd904ce675fa9cf8a8ad7adb966f71bce1a927"
+      "bytes": 19219,
+      "sha256": "f14487c781a8dcb052fca83d2114198a191493913dbcc43595a9ce5e3a182bb1"
     },
     {
       "path": "web/backends/local.js",
@@ -4134,8 +4134,8 @@
     },
     {
       "path": "web/project-pages.mjs",
-      "bytes": 21469,
-      "sha256": "ddfd28148a42ba6b50ec44b1c6e0921c81ec0f29d81a8852696dc9ed153c8784"
+      "bytes": 25842,
+      "sha256": "1b94234c82ad261401bbc07022f1abb446029acaa1d256a5abbff0f555b5d247"
     },
     {
       "path": "web/public-table.mjs",
@@ -4224,18 +4224,18 @@
     },
     {
       "path": "web/trajectories.mjs",
-      "bytes": 5027,
-      "sha256": "235fc132c142a6162446ad73e855113e28837a1ad1839c2e543614e4ebc589ef"
+      "bytes": 5396,
+      "sha256": "78300f5ec985463b4424c12c0a66f71d08015db64e576531eb232ac247722475"
     },
     {
       "path": "web/trajectory-browser.mjs",
-      "bytes": 9295,
-      "sha256": "d63d9c0f3f4956f7f860c8a208e230bbcb76ef4777a3647b73cd6f9ffe3d605a"
+      "bytes": 13479,
+      "sha256": "349199036d111431cba017ae9731e9fa2e90c69d8dd445befb6862d1467f2f46"
     },
     {
       "path": "web/trajectory-view.mjs",
-      "bytes": 11215,
-      "sha256": "685fe060551a1e7f4ef4401c66659186d80985c65a340bffab3883c07e424f42"
+      "bytes": 11402,
+      "sha256": "a6c27226977199658b54fb113d5b7fedaeb279154305132221295d0be178c485"
     },
     {
       "path": "web/usa_110m.json",
@@ -4309,8 +4309,8 @@
     },
     {
       "path": "web/workspace.css",
-      "bytes": 64841,
-      "sha256": "dc154980a8e438e9311907555b7d0df182c3b2e6cd2516269c0cf10bd6d52b34"
+      "bytes": 65469,
+      "sha256": "64ff747f4ac82f344ef067981b001130a40998a39f58c2bbcc2656f1f7776470"
     },
     {
       "path": "web/workspace.mjs",

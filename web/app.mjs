@@ -16,13 +16,13 @@ const vegaRegistry = new Map();
  * Run data is never synthesized in the production UI.
  * Main entry points: boot(), refresh(), delegated click/input/change handlers.
  */
-import { initialize, loadWorkspace, getMediaUrl, loadRunControl, publishRunStop, getWorkspaceIdentity, publishWorkspaceEvent, isWorkspaceEvent, getBackendPresentation, exportConfiguration } from './api.js';
+import { initialize, loadWorkspace, readMedia, getMediaUrl, loadRunControl, publishRunStop, getWorkspaceIdentity, publishWorkspaceEvent, isWorkspaceEvent, getBackendPresentation, exportConfiguration } from './api.js';
 import { getAuthState, login, logout } from './auth.js';
 import {createWorkspaceSession,workspaceSaveLabel} from './workspace-session.mjs';
 import {captureViewState,restoreViewState,createRefreshRenderer} from './view-state.mjs';
 import {isTrajectoryFile} from './trajectories.mjs';
 import {createTrajectoryViewer} from './trajectory-view.mjs';
-import {artifactCollections,renderProjectOverview,renderProjectArtifacts} from './project-pages.mjs';
+import {ARTIFACT_LINK_KEYS,artifactCollections,renderProjectOverview,renderProjectArtifacts} from './project-pages.mjs';
 import {renderRunComparer} from './run-comparer.mjs';
 import {chartDefaultsFields,readChartDefaults} from './chart-defaults.mjs';
 import { COLORS, normalizeEvents, metricKeys, seriesFor, tableAtStep, formatNumber as f, escapeHtml as e, finite, flatten, csv, projectKey, isRich, loggedValues, valueAtKey, definitionFor } from './model.mjs';
@@ -211,7 +211,7 @@ const trajectoryViewer = createTrajectoryViewer({
   onBrowse(filters) {
     history.replaceState({...history.state, trajectoryList:{run:state.runKey, filters}}, '');
   },
-  read: async file => (await readArtifactResponse(file)).json(),
+  read: async file => (await readMedia(file)).json(),
   registerDownload(file) {
     const id = `file-${++mediaSequence}`;
     mediaRegistry.set(id, file);
@@ -248,6 +248,10 @@ function persist() {
   const { project, view, xAxis, smoothing, smoothingMethod, logScale, columns, search, status, group } = state;
   try { localStorage.setItem(EXPLORATION_STORAGE_KEY, JSON.stringify({ presentationVersion: 2, project, view, xAxis, smoothing, smoothingMethod, logScale, columns, search, status, group, metricSearch:state.metricSearch, metricRegex:state.metricRegex, hiddenRuns: [...state.hiddenRuns], panelSettings: [...state.panelSettings], hiddenPanels: [...state.hiddenPanels], pinnedPanels: [...state.pinnedPanels], collapsedSections: [...state.collapsedSections], compactNavigation: state.compactNavigation, runColumns: state.runColumns, analysisPreferences: [...state.analysisPreferences], runColors: [...state.runColors], workspaceLayouts: [...state.workspaceLayouts], namedViews: [...state.namedViews], activeViews: [...state.activeViews], personalViews:[...state.personalViews], runKey:state.runKey, runTab:state.runTab })); preferenceError = ''; return true; } catch { preferenceError = 'Browser storage is unavailable. These workspace changes will not survive a reload.'; toast(preferenceError); return false; }
 }
+function artifactSelectionFromUrl(query) {
+  return Object.fromEntries(ARTIFACT_LINK_KEYS.filter(key => query.has(key))
+    .map(key => [key === 'artifactTab' ? 'tab' : key, query.get(key)]));
+}
 function updateLink(push = false, entry = push ? {} : history.state) {
   const url = new URL(location.href), project = chosenProject();
   url.searchParams.delete('entity'); // Project IDs already include their entity.
@@ -259,7 +263,7 @@ function updateLink(push = false, entry = push ? {} : history.state) {
     if (run && state.runTab === 'trajectories' && state[key]) url.searchParams.set(key, state[key]);
     else url.searchParams.delete(key);
   }
-  for(const key of ['collection','version','artifactTab','catalog'])url.searchParams.delete(key);
+  for (const key of ARTIFACT_LINK_KEYS) url.searchParams.delete(key);
   if(state.view==='artifacts')for(const [key,value] of Object.entries(state.artifactSelection))if(value)url.searchParams.set(key==='tab'?'artifactTab':key,value);
   url.searchParams.set('view', state.view);
   if(CUSTOM_WORKSPACES)url.searchParams.set('nw',state.activeViews.get(state.project) || 'personal');
@@ -1223,7 +1227,7 @@ async function refresh({ refreshArchive = false } = {}) {
       const runId = new URLSearchParams(location.search).get('run'), linked = projectRuns().find(run => run.id === runId);
       if (linked && new URLSearchParams(location.search).get('view') !== 'run') { state.runKey=linked.key;state.runTab='charts';state.view='run'; }
       const linkedView = new URLSearchParams(location.search).get('view');
-      state.artifactSelection=Object.fromEntries(['collection','version','artifactTab','catalog'].filter(key=>new URLSearchParams(location.search).has(key)).map(key=>[key==='artifactTab'?'tab':key,new URLSearchParams(location.search).get(key)]));
+      state.artifactSelection = artifactSelectionFromUrl(new URLSearchParams(location.search));
       if (['overview','artifacts','workspace', 'runs', 'compare', 'data', 'setup','run'].includes(linkedView)) state.view = linkedView;
       if (linked && linkedView==='run') {state.runKey=linked.key;const tab=new URLSearchParams(location.search).get('tab');state.runTab=runTabs().some(([key])=>key===tab)?tab:'charts';}
       state.rollout = new URLSearchParams(location.search).get('rollout') || '';
@@ -1298,10 +1302,20 @@ document.addEventListener('click', async event => {
       state.artifactSearch = ''; state.artifactPage = null;
       updateLink(true); render(); return;
     }
+    if (target.hasAttribute('data-clear-artifact-filters')) {
+      state.artifactSelection = {catalog:'trajectories'};
+      state.artifactSearch = ''; state.artifactPage = 0;
+      updateLink(); render(); return;
+    }
     if (target.dataset.artifactPage !== undefined) {
       state.artifactPage = Number(target.dataset.artifactPage); render(); return;
     }
-    if(target.dataset.artifactCollection){state.artifactSelection={collection:target.dataset.artifactCollection,tab:'version'};updateLink(true);render();return;}
+    if (target.dataset.artifactCollection) {
+      if (target.dataset.matchedVersion) state.artifactSelection.version = target.dataset.matchedVersion;
+      else delete state.artifactSelection.version;
+      Object.assign(state.artifactSelection, {collection:target.dataset.artifactCollection, tab:'version'});
+      updateLink(true); render(); return;
+    }
     if(target.dataset.artifactTab){state.artifactSelection.tab=target.dataset.artifactTab;updateLink(true);render();return;}
     if (target.dataset.sectionMenu) {sectionMenu(target,target.dataset.sectionMenu);return;}
     if (target.dataset.panelMenu) {panelMenu(target,target.dataset.panelMenu);return;}
@@ -1410,6 +1424,17 @@ document.addEventListener('click', async event => {
 async function updateControl(event) {
   if (event.target.dataset.panelSmoothing !== undefined) { updatePanelSmoothing(event.target); persist(); return; }
   const target = event.target;
+  if (target.dataset.artifactFilter) {
+    if (target.validity.badInput) return;
+    const selection = state.artifactSelection;
+    selection.catalog = 'trajectories';
+    delete selection.collection;
+    delete selection.version;
+    if (target.value) selection[target.dataset.artifactFilter] = target.value;
+    else delete selection[target.dataset.artifactFilter];
+    state.artifactPage = 0;
+    updateLink(); render(); return;
+  }
   if(target.dataset.artifactVersion!==undefined){state.artifactSelection.version=target.value;updateLink(true);render();return;}
   if(target.dataset.comparerOption){const id=panelKey(state.project,target.dataset.comparer),current=state.panelSettings.get(id)||{};state.panelSettings.set(id,{...current,[target.dataset.comparerOption]:target.type==='checkbox'?target.checked:target.value});persist();render();return;}
   if (target.dataset.viewChoice !== undefined) {await openWorkspaceView(target.value);return;}
@@ -1437,10 +1462,10 @@ async function updateControl(event) {
 }
 document.addEventListener('input', event => {
   if (event.target.dataset.panelSmoothing !== undefined) { try { updatePanelSmoothing(event.target); } catch(error) { toast(error.message); } }
-  else if (event.target.type === 'search') updateControl(event).catch(error=>toast(error.message));
+  else if (event.target.type === 'search' || event.target.dataset.artifactFilter) updateControl(event).catch(error=>toast(error.message));
   else if (event.target.dataset.state === 'smoothing') { state.smoothing = Number(event.target.value); document.querySelector('.smoothing-value').textContent = state.smoothing.toFixed(2); }
 });
-document.addEventListener('change', event => { if (event.target.type !== 'search') updateControl(event).catch(error=>toast(error.message)); });
+document.addEventListener('change', event => { if (event.target.type !== 'search' && !event.target.dataset.artifactFilter) updateControl(event).catch(error=>toast(error.message)); });
 document.addEventListener('keydown', event => {
   if (event.metaKey || event.ctrlKey || event.altKey || ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) || document.activeElement.isContentEditable || document.querySelector('dialog[open]')) return;
   if (event.key === '/') {
@@ -1464,7 +1489,7 @@ window.addEventListener('popstate',async()=>{
   state.rollout = query.get('rollout') || '';
   state.step = query.get('step') || '';
   if(state.view==='run'){state.runKey=projectRuns().find(run=>run.id===query.get('run'))?.key || '';state.runTab=query.get('tab') || 'charts';}
-  state.artifactSelection=Object.fromEntries(['collection','version','artifactTab','catalog'].filter(key=>query.has(key)).map(key=>[key==='artifactTab'?'tab':key,query.get(key)]));
+  state.artifactSelection = artifactSelectionFromUrl(query);
   await openWorkspaceView(query.get('nw') || 'personal');render();
 });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.live && !document.querySelector('dialog[open]')) refresh({ refreshArchive: true }); });

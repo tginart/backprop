@@ -95,8 +95,15 @@ constraints.
 
 Open a run and select **Trajectories**. Search across all rollouts by ID, name,
 batch, prompt group, sample index, or training step. Use the status, batch, and
-prompt group filters together to narrow the table. The table shows 25 results per
-page, with the lowest recorded rewards first. Use **Sort by** to change the order.
+prompt group filters together to narrow the table. **Training step** selects an
+exact training iteration. **Min steps** and **Max steps** filter by the number of
+top-level steps in the transcript, including the steps recorded so far in a live
+rollout. For example, select training step 240, set **Min steps** to 5, and sort
+by **Most steps** to see the longest rollouts from that iteration first.
+
+The table shows 25 results per page, with the lowest recorded rewards first.
+Older imports can show a dash in the **Steps** column. Select **Load step counts**
+to read those transcripts and include them in step-count filters.
 
 ![The Trajectories tab showing a filtered page from a run with 3,002 rollouts](../assets/images/run-trajectories.png)
 
@@ -104,8 +111,11 @@ Select a row to open its full-page transcript. **Back to trajectories** returns
 to the same filters, sort order, page, and scroll position. You can also open a
 transcript directly from a shared link or the **Open trajectory** action next to
 a `trajectory.json` artifact file. On the project's **Artifacts** page, use the
-**Trajectories** filter to find these files by rollout ID, producing run, batch,
-or prompt group.
+**Trajectories** catalog to search by rollout ID or collection name. Combine a
+producing run name or ID, batch, prompt group, exact training step, and minimum
+or maximum transcript length. Text filters accept partial matches. Step ranges
+use recorded counts and exclude older files whose count is unknown. A collection
+appears when a single version matches all the filters. Open it to inspect that version.
 
 ![A full-page rollout with tool arguments beside the function and its expanded output below](../assets/images/trajectories.png)
 

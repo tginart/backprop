@@ -1,16 +1,22 @@
 /**
- * Purpose: Search and sort a run's trajectory index without reading transcript files.
+ * Purpose: Search and sort a run's trajectory index. Load older counts on request.
  * Input: Rollout metadata and the controls saved for the current history entry.
  * Output: A bounded results table and links to full-page transcripts.
  */
 import {escapeHtml as e, projectKey} from './model.mjs';
+import {loadTrajectory} from './trajectories.mjs';
 
 const PAGE_SIZE = 25;
 const MAX_SUGGESTIONS = 40;
-const DEFAULTS = {query:'', status:'', batch:'', group:'', sort:'reward-low', page:0};
+const DEFAULTS = {
+    query:'', status:'', batch:'', group:'', trainingStep:'', minSteps:'', maxSteps:'',
+    sort:'reward-low', page:0,
+};
 const SORTS = [
     ['reward-low', 'Lowest reward'], ['reward-high', 'Highest reward'],
-    ['newest', 'Newest logged'], ['name', 'Name A–Z'], ['sample', 'Sample index'], ['training', 'Training step (latest)'],
+    ['newest', 'Newest logged'], ['name', 'Name A–Z'], ['sample', 'Sample index'],
+    ['training', 'Latest training step'], ['training-first', 'Earliest training step'],
+    ['steps-low', 'Fewest steps'], ['steps-high', 'Most steps'],
 ];
 const names = new Intl.Collator(undefined, {numeric:true});
 
@@ -23,14 +29,24 @@ function coordinate(data, key) {
     return String(data[key] ?? (key === 'batch_id' ? 'No batch' : 'No prompt group'));
 }
 
+function sortValue(row, sort) {
+    switch (sort) {
+        case 'sample': return row.metadata.sample_index;
+        case 'training': case 'training-first': return row.metadata.training_step;
+        case 'steps-high': case 'steps-low': return row.stepCount;
+        case 'newest': return row.loggedAt;
+        default: return row.metadata.reward;
+    }
+}
+
 /** Sort missing numeric values last in either direction. IDs break ties across refreshes. */
 function compare(a, b, sort) {
-    const metric = {sample:'sample_index', training:'training_step'}[sort] || 'reward';
     if (sort !== 'name') {
-        const x = sort === 'newest' ? a.loggedAt : a.metadata[metric];
-        const y = sort === 'newest' ? b.loggedAt : b.metadata[metric];
+        const x = sortValue(a, sort), y = sortValue(b, sort);
         if (Number.isFinite(x) !== Number.isFinite(y)) return Number.isFinite(x) ? -1 : 1;
-        if (Number.isFinite(x) && x !== y) return ['reward-high','training','newest'].includes(sort) ? y-x : x-y;
+        if (Number.isFinite(x) && x !== y) {
+            return ['reward-high','training','newest','steps-high'].includes(sort) ? y-x : x-y;
+        }
     }
     return names.compare(a.label, b.label) || names.compare(a.id, b.id) || a.id.localeCompare(b.id);
 }
@@ -40,13 +56,20 @@ function compare(a, b, sort) {
  * Output: Matching count, page number, and at most one page of rows.
  */
 export function queryRollouts(rows, controls) {
-    const {query, status, batch, group, sort, page} = {...DEFAULTS, ...controls};
+    const {query, status, batch, group, trainingStep, minSteps, maxSteps, sort, page}
+        = {...DEFAULTS, ...controls};
     const text = query.trim().toLowerCase();
+    const min = minSteps === '' ? -Infinity : Number(minSteps);
+    const max = maxSteps === '' ? Infinity : Number(maxSteps);
     const matches = rows.filter(r => {
         const m = r.metadata;
         if (status && (r.finished ? 'finished' : 'live') !== status) return false;
         if (batch && coordinate(m, 'batch_id') !== batch) return false;
         if (group && coordinate(m, 'prompt_group_id') !== group) return false;
+        if (trainingStep !== '' && m.training_step !== Number(trainingStep)) return false;
+        if (minSteps !== '' || maxSteps !== '') {
+            if (!Number.isFinite(r.stepCount) || r.stepCount < min || r.stepCount > max) return false;
+        }
         return !text || [r.id, r.label, m.batch_id, m.prompt_group_id, m.sample_index, m.training_step]
             .some(value => String(value ?? '').toLowerCase().includes(text));
     });
@@ -80,6 +103,7 @@ function resultRow(run, row) {
         <td><span class="traj-status" data-state="${row.finished ? 'finished' : 'live'}">${row.finished ? 'Finished' : 'In progress'}</span></td>
         <td>${e(m.batch_id ?? '—')}</td><td>${e(m.prompt_group_id ?? '—')}</td>
         <td>${e(m.sample_index ?? '—')}</td><td>${e(m.training_step ?? '—')}</td>
+        <td>${e(row.stepCount ?? '—')}</td>
         <td class="traj-reward">${e(m.reward ?? '—')}</td></tr>`;
 }
 
@@ -89,7 +113,7 @@ function results(run, rows, filter) {
     const count = page.count.toLocaleString();
     const range = page.count ? `${(from+1).toLocaleString()}–${(from+page.rows.length).toLocaleString()} of ${count}` : '0 results';
     const body = page.count ? `<div class="traj-table-scroll" data-view-key="rollout-table"><table aria-label="Trajectories">
-        <thead><tr>${['Rollout','Status','Batch','Prompt group','Sample','Training step','Reward'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
+        <thead><tr>${['Rollout','Status','Batch','Prompt group','Sample','Training step','Steps','Reward'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead>
         <tbody>${page.rows.map(row=>resultRow(run, row)).join('')}</tbody></table></div>`
         : '<p class="traj-note" role="status">No matching trajectories. Clear or change a filter to see more results.</p>';
     return `${body}<nav class="traj-pagination" aria-label="Trajectory pages"><span aria-live="polite">${range}</span>
@@ -101,9 +125,10 @@ function results(run, rows, filter) {
  * Input: A run, its rollout index, and history state from the same run.
  * Output: List markup and a bind hook for keyboard, text, and pagination events.
  */
-export function trajectoryBrowser(run, index, saved, onChange) {
+export function trajectoryBrowser(run, index, saved, onChange, legacy, read) {
     const rows = [...index.values()];
     const filter = {...DEFAULTS, ...saved};
+    const counts = legacyCountControl(rows, legacy, read);
     function coordinateInput(key, field, label) {
         const choices = coordinates(rows, field, '', MAX_SUGGESTIONS + 1);
         if (choices.length <= MAX_SUGGESTIONS) {
@@ -118,8 +143,12 @@ export function trajectoryBrowser(run, index, saved, onChange) {
         <label class="traj-search">Search<input type="search" data-traj-filter="query" aria-label="Search trajectories" placeholder="Rollout, batch, prompt or sample…" value="${e(filter.query)}"></label>
         <label>Status<select aria-label="Status" data-traj-filter="status">${options([['','All statuses'],['live','In progress'],['finished','Finished']], filter.status)}</select></label>
         ${coordinateInput('batch','batch_id','Batch')}${coordinateInput('group','prompt_group_id','Prompt group')}
+        <label>Training step<input type="number" data-traj-filter="trainingStep" value="${e(filter.trainingStep)}" placeholder="Any"></label>
+        <label>Min steps<input type="number" min="0" data-traj-filter="minSteps" value="${e(filter.minSteps)}" placeholder="Any"></label>
+        <label>Max steps<input type="number" min="0" data-traj-filter="maxSteps" value="${e(filter.maxSteps)}" placeholder="Any"></label>
         <label>Sort by<select aria-label="Sort by" data-traj-filter="sort">${options(SORTS, filter.sort)}</select></label>
         <button class="btn small" data-traj-reset>Reset</button></div>
+        ${counts.html}
         <div class="traj-results-list">${results(run, rows, filter)}</div></section>`;
 
     function bind(root) {
@@ -129,6 +158,7 @@ export function trajectoryBrowser(run, index, saved, onChange) {
             output.innerHTML = results(run, rows, filter);
             onChange({...filter});
         }
+        counts.bind(panel, () => { output.innerHTML = results(run, rows, filter); });
         for (const input of panel.querySelectorAll('[data-traj-filter]')) {
             const key = input.dataset.trajFilter;
             const change = () => {
@@ -157,4 +187,66 @@ export function trajectoryBrowser(run, index, saved, onChange) {
         };
     }
     return {html, bind};
+}
+
+function fileKey(row) {
+    return row.file.sha256 || JSON.stringify([row.file.dataset_rid, row.file.branch,
+        row.file.path ?? row.id]);
+}
+
+/** Purpose: Fill absent counts from the run cache or from a user-requested read.
+ * Input: Catalog rows, the run cache, and an authenticated transcript reader.
+ * Output: A control that can follow an active request across dashboard refreshes.
+ */
+function legacyCountControl(rows, legacy, read) {
+    const imports = rows.filter(row => row.file && row.stepCount == null);
+    function updateNotice() {
+        let missing = 0;
+        for (const row of imports) {
+            row.stepCount = legacy.counts.get(fileKey(row));
+            if (row.stepCount == null) missing++;
+        }
+        if (!missing) return '';
+        return `<span role="status">${missing.toLocaleString()} ${missing === 1 ? 'trajectory has' : 'trajectories have'} an unknown step count. ${e(legacy.error)}</span>
+            <button class="btn small" data-load-counts ${legacy.pending ? 'disabled' : ''}>
+            ${legacy.pending ? 'Loading step counts…' : 'Load step counts'}</button>`;
+    }
+    const content = updateNotice();
+    function bind(panel, redraw) {
+        const notice = panel.querySelector('.traj-count-notice');
+        if (!notice) return;
+        async function refresh() {
+            notice.innerHTML = updateNotice();
+            await legacy.pending;
+            if (!notice.isConnected) return;
+            notice.innerHTML = updateNotice();
+            redraw();
+        }
+        notice.onclick = event => {
+            if (!event.target.closest('[data-load-counts]') || legacy.pending) return;
+            legacy.pending = loadMissingCounts(imports, legacy, read)
+                .finally(() => { legacy.pending = null; });
+            refresh();
+        };
+        if (legacy.pending) refresh();
+    }
+    return {html:content ? `<div class="traj-count-notice">${content}</div>` : '', bind};
+}
+
+/** Purpose: Count older imports when the user requests their transcript data.
+ * Input: Run-local rows, the count cache, and an authenticated reader.
+ * Output: One count per immutable file. Failed reads remain available for retry.
+ */
+async function loadMissingCounts(rows, legacy, read) {
+    legacy.error = '';
+    const files = new Map(rows.map(row => [fileKey(row), row]));
+    for (const [key, row] of files) {
+        if (legacy.counts.has(key)) continue;
+        try {
+            const doc = await loadTrajectory(row, read);
+            legacy.counts.set(key, doc.steps.length);
+        } catch (error) {
+            legacy.error = `Could not count ${row.label}. ${error.message}`;
+        }
+    }
 }

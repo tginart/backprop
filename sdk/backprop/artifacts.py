@@ -907,6 +907,10 @@ class Artifact:
                     reference = {**entry._storage_json(), "name": name}
                 elif entry.local_path is not None:
                     reference = run._journal.stage_file(entry.local_path, name=name)
+                    if Path(name).name == "trajectory.json":
+                        from .trajectories import validate_file
+                        path = run._journal.directory / reference["_backprop_local_file"]
+                        reference["trajectory_step_count"] = validate_file(path, name=name)
                 elif entry._reference is not None:
                     # An incremental base can reuse an existing immutable blob.
                     reference = {**_thaw(entry._reference), "name": name}
