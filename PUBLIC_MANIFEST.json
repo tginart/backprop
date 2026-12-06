@@ -39,13 +39,13 @@
     },
     {
       "path": "README.md",
-      "bytes": 17206,
-      "sha256": "f42b218548cdb8ebad650b15ae6b11dd873500da8f3dd95519766a8b681d8079"
+      "bytes": 17503,
+      "sha256": "d001d1b263b60f4bf22aad76f0d35af086754597f7cf91b7142f757fcb666d6c"
     },
     {
       "path": "RELEASE_NOTES.md",
-      "bytes": 7578,
-      "sha256": "c381d59a3f3a7a99cdba32add9cb3eb3cffc4fece13f0fccad90f6c44ed16dcd"
+      "bytes": 8009,
+      "sha256": "fab3344ed10e0a309f4a568a4d8bdc3dc7b4ef295073b9efa653645e6e2f3714"
     },
     {
       "path": "SECURITY.md",
@@ -56,6 +56,11 @@
       "path": "THIRD_PARTY_NOTICES.md",
       "bytes": 3979,
       "sha256": "d0fbc77f8a73f35fa343d6ea8a369857e5e1305f6ce05e5e22a124562559ac24"
+    },
+    {
+      "path": "assets/images/mission-control.png",
+      "bytes": 162470,
+      "sha256": "56180f4a74f64a77a601812df41c1afefdcced6e635d6d6bb43c2cbbda769451"
     },
     {
       "path": "assets/images/run-details.png",
@@ -264,8 +269,8 @@
     },
     {
       "path": "backend/local/README.md",
-      "bytes": 5510,
-      "sha256": "54918b18359d87143b35c11e6a4e9768bb9cbc75b9414b119d0baa0036a21b83"
+      "bytes": 5567,
+      "sha256": "598ef8f0c5ccda69496848f83cfb1a19c2de524fb404a931f888aca6312d257a"
     },
     {
       "path": "backend/local/__init__.py",
@@ -409,8 +414,8 @@
     },
     {
       "path": "docs/README.md",
-      "bytes": 2888,
-      "sha256": "a490dc563c1308f829590ee5c31373b7b314abc8d593e032bea090dc5fe21717"
+      "bytes": 3159,
+      "sha256": "042a217cb6015b7c082be244bd416a40484ad78adbff8906ee9a8d698afc9fbb"
     },
     {
       "path": "docs/backend-verification.md",
@@ -419,8 +424,8 @@
     },
     {
       "path": "docs/bucket-backend.md",
-      "bytes": 2625,
-      "sha256": "036bd687ddb9bfa9351cf976547d904dad8f5b671fde52160bb21cc4d6895118"
+      "bytes": 2927,
+      "sha256": "7fed6f9e19e1a9aaf62ada9ba5df793f4a2f68efa290a52f57922cf6f77b6bdd"
     },
     {
       "path": "docs/compatibility.md",
@@ -449,18 +454,18 @@
     },
     {
       "path": "docs/interface.md",
-      "bytes": 5734,
-      "sha256": "8101e2ad0ad20546b7ce21fba37678de2caa70b0e085d94daef934060a620960"
+      "bytes": 7038,
+      "sha256": "678aead1abf8d11c22ba4281489ac6e727480dfbf154878db5117d6cad2015a8"
     },
     {
       "path": "docs/local-backend.md",
-      "bytes": 8594,
-      "sha256": "e4b5c2942791e5cf5d1783a883cab22e1c58c1223ce0571c34ec1d7236d880af"
+      "bytes": 8552,
+      "sha256": "2c86477b0e0a1c43bb8abdb10f603ae17060fd4a2ad42f7ed2e189313a66d8b3"
     },
     {
       "path": "docs/python-api-support.md",
-      "bytes": 36027,
-      "sha256": "7db48e4e76a22ce9aec3477eee91d8f201fbe756733d48468dc7fca211f270df"
+      "bytes": 38072,
+      "sha256": "7287be5e403f6cac6b92d49fd8adb25667a1237e889cbb13b74bbc3fd75f0894"
     },
     {
       "path": "docs/updates.md",
@@ -469,8 +474,8 @@
     },
     {
       "path": "examples/README.md",
-      "bytes": 10230,
-      "sha256": "fd0fb8eb020ee7a5636c478ed93bab7581923b59df79036d73d9d1eb3378585f"
+      "bytes": 10952,
+      "sha256": "7bcf8fbc608f273b043f97b8ce6bc17142c5ff35c7e72b871ff671752ad0419f"
     },
     {
       "path": "examples/agent_trajectories.py",
@@ -2689,8 +2694,8 @@
     },
     {
       "path": "tests/test_deploy.py",
-      "bytes": 22799,
-      "sha256": "a54cf61e3b91757828594a7407cb2d2eb9a4485772c34fcd67355f61ee7e3754"
+      "bytes": 22883,
+      "sha256": "fdf4104ac95afb490180c7a9bbf932a2585ab2c1ad06d5ab1a8a2d330dad01ce"
     },
     {
       "path": "tests/test_deployment_config.py",
@@ -3874,8 +3879,8 @@
     },
     {
       "path": "web/app.mjs",
-      "bytes": 167736,
-      "sha256": "99de4f7ed3f2a208c79bc547000b603a840d1c4da9aea81c36dc8b526014f092"
+      "bytes": 167745,
+      "sha256": "2360e83207cf5d4b59b782d5ebc7cad0cd54ada7db5d8a1e6affb9044ef19a0d"
     },
     {
       "path": "web/artifact-collections.mjs",
@@ -3934,8 +3939,8 @@
     },
     {
       "path": "web/backends/local.js",
-      "bytes": 2600,
-      "sha256": "4b7ba314e482bebe0d8866b8ac3451e6414a176be9bb5cd9a7e244804fbd978a"
+      "bytes": 2642,
+      "sha256": "ca8f289f037e93e291eb4ca113e1b7c01eed52dfeabb70c231aebb42fbf05bd6"
     },
     {
       "path": "web/chart-defaults.mjs",

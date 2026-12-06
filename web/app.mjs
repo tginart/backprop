@@ -1092,7 +1092,7 @@ function renderPinnedConfig(run) {
  */
 const BASE_RUN_TABS = [['charts','Charts'],['overview','Overview'],['console','Logs'],['files','Files'],['artifacts','Artifacts'],['trajectories','Trajectories']];
 function runTabs() {
-  return applicationConfig?.backend === 'local'
+  return getBackendPresentation().supportsMissionControl
     ? [BASE_RUN_TABS[0], ['mission-control','Mission Control'], ...BASE_RUN_TABS.slice(1)]
     : BASE_RUN_TABS;
 }

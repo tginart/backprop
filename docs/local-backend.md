@@ -134,9 +134,9 @@ cp -a ~/backprop-data ~/backprop-data-backup
 ```
 
 Restore that directory and start `backprop serve` against it. Use the resulting
-`connection.json`. Keep the SQLite database, `artifacts/`, and any `-wal` or `-shm`
-files present in the stopped directory. Copying only the database omits artifact
-bytes. A plain file copy of the live database is not a supported backup.
+`connection.json`. Keep the SQLite database and its `-wal` or `-shm` files,
+`artifacts/` for file contents, and `runs/` and `projects/` for Mission Control
+state, knob history and saved canvases.
 
 Browser preferences stay in that browser's local storage at the same origin.
 They are not part of the database backup. SDK journals remain independently

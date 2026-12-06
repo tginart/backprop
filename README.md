@@ -62,7 +62,7 @@ See [local setup, journal import, and backup/restore](docs/local-backend.md) and
 ### Mission Control
 
 Open a run in `backprop serve` and select **Mission Control**. The
-[25-line trainer example](examples/mission_control.py) publishes a four-widget
+[trainer example](examples/README.md#try-live-knobs) publishes a four-widget
 canvas and three live knobs. The trainer can connect to the local server or
 access a shared bucket directly. Use **Edit canvas** to change bindings and grid
 positions, add, reorder or pin widgets, and save a run canvas or a named project
@@ -79,7 +79,11 @@ rebalances in run history. Identical entries replay once. The same run ID in ano
 gets a separate scoped prefix. The [v1 schemas](sdk/backprop/mission_schema.py)
 define the widget fields, knob types, and request limits.
 
-The default `bucket_queue` transport needs no incoming trainer connection.
+The trainer decides what each knob changes and when to apply it. See the
+[Python SDK reference](docs/python-api-support.md#mission-control) for both
+polling styles and the [dashboard guide](docs/interface.md#mission-control)
+for the operator workflow. The default `bucket_queue` transport needs no
+incoming trainer connection.
 The operator stages changes against the displayed version and commits them.
 One command can be pending at a time. At a safe point, call
 `run.poll_knobs(apply, applied_at_step=step)`. The callback receives all desired
@@ -97,8 +101,9 @@ Set `BACKPROP_WEBHOOK_SECRET` on the server and coordinator, then start
 accepts exact hostnames or CIDRs. Use `--webhook-secret-env VAR` to select
 a different server-side key variable, and register the same `secret_env_var`. The server checks resolved addresses, pins the
 connection to a checked IP, and refuses redirects. The coordinator must verify
-`X-Backprop-Signature` as `sha256=<hex HMAC-SHA256(secret, timestamp + "." + raw_body)>`,
-check timestamp freshness, and deduplicate `commit_id`. Return HTTP 200 with
+`X-Backprop-Signature` as `sha256=<hex HMAC-SHA256(secret, timestamp + "." + raw_body)>`.
+Read the Unix timestamp from `X-Backprop-Timestamp`, check its freshness, and
+deduplicate `commit_id`. Return HTTP 200 with
 `version`, `active_values`, and preferably `applied_at_step` and `applied_at_utc`.
 The expected coordinator version counts successful applications. The operator
 version counts commits, including rejections. An uncertain webhook can be retried

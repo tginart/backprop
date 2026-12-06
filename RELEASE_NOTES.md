@@ -1,5 +1,14 @@
 # Release notes
 
+## Unreleased
+
+Local and bucket dashboards now include **Mission Control**. Trainers can
+publish a custom canvas and live state, and expose typed knobs that operators
+can change during a run. The dashboard records when the trainer applies or
+rejects a change. [Dashboard guide](docs/interface.md#mission-control) ·
+[Python SDK](docs/python-api-support.md#mission-control) ·
+[Runnable example](examples/README.md#try-live-knobs)
+
 ## 0.1.6
 
 The run's **Trajectories** tab now searches all rollouts and shows 25 per page.

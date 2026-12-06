@@ -37,6 +37,7 @@ export function createAdapter() {
         },
         presentation: {
             label: 'Local', connection: 'Connected locally', canSignOut: false,
+            supportsMissionControl: true,
             footer: 'Local Backprop', source: 'Local stream + SQLite history',
             installCommand: 'python -m pip install --force-reinstall /path/to/backprop_foundry-*.whl',
             setupTitle: 'Configure the local connection',

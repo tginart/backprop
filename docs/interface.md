@@ -21,12 +21,34 @@ table. These are views of one project, not separate stores.
   points, which show a dot; values between them are labeled Interpolated. Arrow
   keys inspect recorded points. Legends toggle individual series. Charts support
   zoom, reset, fullscreen and exports.
-- Open a run name for Charts, Overview, Logs, Files and Artifacts. Returning to
-  the project preserves the previous exploration state.
+- Open a run name for Charts, Overview, Logs, Files, Artifacts and Trajectories.
+  Local and bucket dashboards also offer Mission Control. Returning to the
+  project preserves the previous exploration state.
 
 Run visibility, filters and other exploration preferences belong to **this browser**.
-Custom panels, layout editing, named/shared workspaces, remote autosave and undo/redo
-are not available in 0.1.6.
+The project workspace has an automatic layout. To save a custom layout for a run
+or reuse it across runs in the same project, use Mission Control.
+
+## Mission Control
+
+Open a run in `backprop serve` and select **Mission Control**. The heartbeat
+shows how recently the trainer published live state. It turns stale after
+30 seconds and offline after 120. The canvas refreshes every five seconds by
+default, or at the interval set by the run.
+
+In a control panel, edit a knob, review the old and new values, add an optional
+reason, and select **Commit**. **Pending** means the trainer has yet to confirm
+the change. A receipt shows the application step or time, or the reason for a
+rejection. Applied changes appear as markers on step or time charts. To restore
+defaults or a previous applied version, select it, choose **Stage restore**,
+review the diff, and commit. If another operator commits first, select
+**Discard edits** and stage your change against the new version.
+
+![Mission Control displaying a trainer's receipt and its marker on the loss chart](../assets/images/mission-control.png)
+
+Choose **Edit canvas** to add, move or pin widgets and change their data paths.
+Leave **Project view name** empty to save to this run, or enter a name to share
+the layout across runs in the project. Select a saved layout from **Canvas view**.
 
 ## Inspect logged values
 
@@ -43,8 +65,8 @@ relationships recorded in the current project.
 
 ## Loading, refreshing and access
 
-The initial screen identifies the project and shows an animated loading status. The app
-polls every 30 seconds while visible. Pausing stops automatic reads; Refresh remains
+The initial screen identifies the project and shows an animated loading status. The
+workspace polls every 30 seconds while visible. Pausing stops workspace polling; Refresh remains
 available. Failed refreshes retain the last successful data and show the error. Empty
 projects offer Python connection instructions.
 
