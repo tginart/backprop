@@ -1,4 +1,4 @@
-# Backprop 0.1.7 documentation
+# Backprop 0.1.8 documentation
 
 Start with the [project overview and Quick Start](../README.md), then follow the guides
 below to deploy Backprop, log experiments and explore results.
@@ -48,7 +48,7 @@ Each backend README explains its data flow, resources, authentication, and opera
 
 | Document | Use it for |
 | --- | --- |
-| [Release notes](../RELEASE_NOTES.md) | See what is included in 0.1.7 and its compatibility boundaries. |
+| [Release notes](../RELEASE_NOTES.md) | See what is included in 0.1.8 and its compatibility boundaries. |
 | [Contributing](../CONTRIBUTING.md) | Set up development tools, run tests and submit changes. |
 | [Third-party notices](../THIRD_PARTY_NOTICES.md) | Find component provenance and attribution. |
 | [Apache-2.0 license](../LICENSE) | Read the project license. |
