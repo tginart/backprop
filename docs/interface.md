@@ -125,9 +125,13 @@ Use **Show tools** to toggle tool rows throughout the transcript. Select **Input
 beside a function name to reveal its arguments inline. Expand **Output** below
 the call to read its full-width result. Long outputs scroll inside the accordion.
 Both controls work independently with a click, Enter, or Space. Results follow
-the recorded call ID. An empty result is marked **(empty output)**.
+the recorded call ID. The viewer shows a step’s reasoning above its reply and
+formats tool payloads when you expand them. A live call without a linked result
+shows **Awaiting output**. If the recording ends without a linked result, it
+shows **No output recorded**. An empty result is marked **(empty output)**.
 Independent observations appear on their original step.
 
+Long live rollouts show their first eight steps while the remaining parts load.
 Live refresh follows new steps at the bottom. Scroll up to read an earlier
 turn and use **Jump to latest** to resume following it. **Download ATIF** saves
 the original imported file or the completed live rollout.

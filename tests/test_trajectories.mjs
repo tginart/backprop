@@ -123,6 +123,33 @@ test('raw artifacts identify malformed data before rendering', () => {
     assert.throws(() => validateTrajectory({...doc, steps: [{...step, step_id: 2}]}), /step_id/);
 });
 
+test('a long live transcript exposes its validated prefix before later reads finish', async () => {
+    const steps = Array.from({length:20}, (_, i) => ({step_id:i+1, file:{...step, step_id:i+1}}));
+    const result = {source_call_id:'b', content:'recorded'};
+    const results = [3, 19].map((step_id, i) => ({step_id, result_index:i, file:result}));
+    const blocked = Promise.withResolvers(), release = Promise.withResolvers();
+    let preview, active = 0, peak = 0, reads = 0;
+    const read = async file => {
+        reads++;
+        peak = Math.max(peak, ++active);
+        if (file === steps.at(-1).file) { blocked.resolve(); await release.promise; }
+        await Promise.resolve();
+        active--;
+        return file;
+    };
+    const loading = loadTrajectory({header, steps, results}, read, {onPreview:doc => { preview = doc; }});
+    await blocked.promise;
+    assert.equal(preview.steps.length, 8);
+    assert.deepEqual(preview.steps[2].observation.results, [result]);
+    release.resolve();
+    const complete = await loading;
+    assert.equal(complete.steps.length, steps.length);
+    assert.deepEqual(complete.steps[18].observation.results, [result]);
+    assert.equal(preview.steps.length, 8);
+    assert.equal(reads, 1 + steps.length + results.length);
+    assert(peak <= 8);
+});
+
 test('artifact metadata edits and ID collisions preserve independently openable files', () => {
     const base = {timestamp: '2026-04-18T00:00:00Z', project: 'p', run_id: 'r'};
     const artifact = {artifact_id: 'immutable', name: 'inventory', version: 'v0',

@@ -429,6 +429,7 @@ dialog::backdrop{backdrop-filter:none}
 .traj-step summary { cursor: pointer; color: var(--traj-muted); font-size: 12px; width: fit-content; }
 .traj-step summary:hover { color: var(--traj-ink); }
 .traj-step-body > details { margin-top: 7px; }
+.traj-step-body > details + .traj-message { margin-top: 6px; }
 .traj-step details pre {
   margin: 0; padding: 10px 12px; font: 13px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
 }

@@ -4,6 +4,8 @@
  * Output: Small rollout summaries or one validated transcript in recorded order.
  */
 
+const MAX_PART_READS = 8;
+
 export function isTrajectoryFile(file) {
     return typeof file?.name === 'string' && !file._backprop_external_reference
         && file.name.split('/').at(-1) === 'trajectory.json';
@@ -77,30 +79,64 @@ export function indexTrajectories(run) {
  * Input: Its index entry and an authenticated JSON reader.
  * Output: An independent ATIF document. Cached parts stay immutable.
  */
-export async function loadTrajectory(rollout, read) {
-    const {validateTrajectory} = await import('./atif.mjs');
+export async function loadTrajectory(rollout, read, {onPreview, signal} = {}) {
     if (rollout.file) {
-        const doc = await read(rollout.file);
+        const [doc, {validateTrajectory}] = await Promise.all([read(rollout.file), import('./atif.mjs')]);
+        signal?.throwIfAborted();
         validateTrajectory(doc);
         return doc;
     }
     if (!rollout.header) throw Error('The start record has not arrived yet.');
     const steps = rollout.steps.toSorted((a, b) => a.step_id - b.step_id);
     const results = rollout.results.toSorted((a, b) => a.result_index - b.result_index);
-    const files = [rollout.header, ...steps.map(p => p.file), ...results.map(p => p.file)];
-    const bodies = [];
-    for (let start = 0; start < files.length; start += 8) {
-        bodies.push(...await Promise.all(files.slice(start, start + 8).map(read)));
+    const doc = {steps:[]};
+    const preview = onPreview && steps.length > MAX_PART_READS
+        && steps.slice(0, MAX_PART_READS).every((part, i) => part.step_id === i + 1);
+    const end = preview ? MAX_PART_READS : steps.length;
+    const [{validateTrajectory}] = await Promise.all([
+        import('./atif.mjs'),
+        appendParts(doc, rollout.header, steps.slice(0, end),
+            preview ? results.filter(part => part.step_id <= end) : results, read, signal),
+    ]);
+    if (preview) {
+        validateTrajectory(doc, {live:true});
+        onPreview({...doc, steps:doc.steps.slice()});
+        await appendParts(doc, null, steps.slice(end), results.filter(part => part.step_id > end), read, signal);
     }
-    const doc = {...bodies[0], steps: structuredClone(bodies.slice(1, 1 + steps.length))};
+    validateTrajectory(doc, {live: true});
+    return doc;
+}
+
+/** Purpose: Fetch a set of live steps and attach their recorded observations.
+ * Input: The document, optional header, ordered parts, reader and abort signal.
+ * Output: A longer transcript. Each free worker takes the next file immediately.
+ */
+async function appendParts(doc, header, steps, results, read, signal) {
+    const files = [...(header ? [header] : []), ...steps.map(p => p.file), ...results.map(p => p.file)];
+    const bodies = new Array(files.length);
+    let next = 0;
+    async function worker() {
+        while (next < files.length) {
+            signal?.throwIfAborted();
+            const index = next++;
+            bodies[index] = await read(files[index]);
+        }
+    }
+    try {
+        await Promise.all(Array.from({length:Math.min(MAX_PART_READS, files.length)}, worker));
+    } finally {
+        next = files.length;
+    }
+    signal?.throwIfAborted();
+    if (header) Object.assign(doc, bodies[0], {steps:[]});
+    const offset = header ? 1 : 0;
+    for (let i = 0; i < steps.length; i++) doc.steps.push(structuredClone(bodies[offset + i]));
     for (const [i, part] of results.entries()) {
         const step = doc.steps[part.step_id - 1];
         if (!step) throw Error(`Observation is waiting for step ${part.step_id}.`);
         step.observation ??= {results: []};
-        step.observation.results.push(bodies[1 + steps.length + i]);
+        step.observation.results.push(bodies[offset + steps.length + i]);
     }
-    validateTrajectory(doc, {live: true});
-    return doc;
 }
 
 /** Purpose: Correlate parallel calls without relying on result order.

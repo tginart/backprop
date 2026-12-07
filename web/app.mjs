@@ -211,7 +211,7 @@ const trajectoryViewer = createTrajectoryViewer({
   onBrowse(filters) {
     history.replaceState({...history.state, trajectoryList:{run:state.runKey, filters}}, '');
   },
-  read: async file => (await readMedia(file)).json(),
+  read: async (file, signal) => (await readMedia(file, signal)).json(),
   registerDownload(file) {
     const id = `file-${++mediaSequence}`;
     mediaRegistry.set(id, file);
