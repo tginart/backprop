@@ -4019,8 +4019,8 @@
     },
     {
       "path": "web/mission-control.mjs",
-      "bytes": 13792,
-      "sha256": "0d344d68dd2d298c6d1da735f9c9a0005865da8d7497436c0c1253da1d08443a"
+      "bytes": 13895,
+      "sha256": "c4bae18fdd948518464007fe9114ffd89fde2637c7e262c98ff46c322f22b8af"
     },
     {
       "path": "web/mission-editor.mjs",
@@ -4194,8 +4194,8 @@
     },
     {
       "path": "web/styles.css",
-      "bytes": 32119,
-      "sha256": "236b506b590e9e911f582223e58a474504a6b266c3276fa635a447a9fc743262"
+      "bytes": 32663,
+      "sha256": "e240fb147e9ebf68fc226d74daa3a1274a56e11ea1ce8f63c9e4eb29704ecc8d"
     },
     {
       "path": "web/table-explorer.mjs",
