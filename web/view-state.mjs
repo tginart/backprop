@@ -59,11 +59,12 @@ export function captureViewState(root) {
     };
 }
 
-export function restoreViewState(root, snapshot) {
+export function restoreViewState(root, snapshot, fillDisclosures) {
   for (const item of snapshot.details) {
     const node = find(root, item.path);
     if (node) node.open = item.open;
   }
+  fillDisclosures?.();
   const focus = snapshot.focus, active = focus && find(root, focus.path);
   if (active) {
     active.focus({preventScroll:true});

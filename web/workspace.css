@@ -429,6 +429,7 @@ dialog::backdrop{backdrop-filter:none}
 .traj-step summary { cursor: pointer; color: var(--traj-muted); font-size: 12px; width: fit-content; }
 .traj-step summary:hover { color: var(--traj-ink); }
 .traj-step-body > details { margin-top: 7px; }
+.traj-step-body > details + .traj-message { margin-top: 6px; }
 .traj-step details pre {
   margin: 0; padding: 10px 12px; font: 13px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
 }
@@ -502,6 +503,14 @@ dialog::backdrop{backdrop-filter:none}
 .artifact-list .artifact-collection.active { background: var(--accent-low); }
 .artifact-collections > .search { display: flex; width: 100%; }
 .artifact-collections > .search input { width: 100%; min-width: 0; }
+.artifact-trajectory-filters {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+    margin: 10px 0; padding: 0; border: 0;
+}
+.artifact-trajectory-filters legend { margin-bottom: 6px; font-weight: 600; }
+.artifact-trajectory-filters label { display: grid; gap: 3px; color: var(--muted); font-size: 12px; }
+.artifact-trajectory-filters input { min-width: 0; width: 100%; }
+.artifact-trajectory-filters .btn { grid-column: 1 / -1; justify-self: start; }
 
 /* A catalog of metadata and a dedicated, viewport-sized transcript. */
 .traj-browser > header { display: flex; align-items: baseline; gap: 10px; padding: 18px 20px 4px; }
@@ -511,6 +520,7 @@ dialog::backdrop{backdrop-filter:none}
 .traj-browser-controls .traj-search { flex: 2.5 1 200px; }
 .traj-browser-controls input, .traj-browser-controls select { width: 100%; min-width: 0; min-height: 32px; color: var(--traj-ink); }
 .traj-browser-controls .btn { min-height: 32px; }
+.traj-count-notice:not(:empty) { display: flex; align-items: center; gap: 12px; padding: 0 20px 12px; color: var(--traj-muted); font-size: 12px; }
 .traj-table-scroll { max-height: clamp(270px, 48vh, 700px); overflow: auto; scrollbar-color: #465261 var(--traj-bg); }
 .traj-table-scroll table { width: 100%; border-collapse: separate; border-spacing: 0; }
 .traj-table-scroll th, .traj-table-scroll td { text-align: left; border-bottom: 1px solid #29323e; padding: 10px 12px; }

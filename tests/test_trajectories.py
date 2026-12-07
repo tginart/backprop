@@ -35,6 +35,13 @@ class TrajectoryTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "trajectory.extra.score"):
                     run.log_artifact(bad_path)
                 run.log_trajectory(path)
+                bundle = backprop.Artifact("transcripts", type="trajectory")
+                bundle.add_file(path, name="first/trajectory.json")
+                path.write_text(json.dumps({**doc, "steps": [
+                    *doc["steps"], {"step_id": 2, "source": "user", "message": "Next"},
+                ]}))
+                bundle.add_file(path, name="second/trajectory.json")
+                run.log_artifact(bundle)
                 path.write_bytes(b"changed")
                 live = run.start_trajectory(agent=agent, header=header, rollout_id="live")
                 live.append_step(step)
@@ -62,8 +69,14 @@ class TrajectoryTests(unittest.TestCase):
             self.assertEqual([p["kind"] for p in parts],
                              ["start", "step", "observation", "finish"])
             self.assertEqual(json.loads(sink.download_file(parts[-1]["file"])), doc)
+            self.assertEqual(parts[-1]["step_count"], 1)
             artifact = next(e["payload"] for e in events if e["type"] == "artifact")
             self.assertEqual(sink.download_file(artifact["files"][0]), original)
+            self.assertEqual(artifact["files"][0]["trajectory_step_count"], 1)
+            bundle = next(e["payload"] for e in events if e["type"] == "artifact"
+                          and e["payload"]["name"] == "transcripts")
+            self.assertEqual({f["name"]: f["trajectory_step_count"] for f in bundle["files"]},
+                             {"first/trajectory.json": 1, "second/trajectory.json": 2})
 
     def test_malformed_fields_report_their_location(self):
         header = {"schema_version": "ATIF-v1.8", "agent": {"name": "demo", "version": "1"}}

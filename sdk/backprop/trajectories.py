@@ -133,7 +133,7 @@ class Trajectory:
             fields = {}
             if reward is not None:
                 fields["reward"] = RolloutMetadata(reward=reward).reward
-            self._write("finish", doc, **fields)
+            self._write("finish", doc, step_count=len(doc["steps"]), **fields)
             self._closed = True
 
     def _read(self, file: dict) -> dict:
@@ -155,11 +155,20 @@ class Trajectory:
         return file
 
 
-def validate_file(path: Path) -> None:
-    """Check the immutable file snapshot, including numeric extension values."""
-    doc = json.loads(path.read_bytes())
-    _check_finite_numbers(doc, "trajectory")
-    validate_document(doc)
+def validate_file(path: Path, *, name: str | None = None) -> int:
+    """Purpose: Validate the immutable transcript and count its top-level steps.
+    Input: The snapshot path and the file name in the artifact.
+    Output: The step count. Invalid documents raise a file-specific error.
+    """
+    try:
+        doc = json.loads(path.read_bytes())
+        _check_finite_numbers(doc, "trajectory")
+        validate_document(doc)
+    except ValueError as error:
+        if name is None:
+            raise
+        raise ValueError(f"{name}: {error}") from error
+    return len(doc["steps"])
 
 
 def validate_document(doc: dict, *, live: bool = False) -> None:

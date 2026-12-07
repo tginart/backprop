@@ -59,10 +59,29 @@ try {
     await page.goto(url.href);
     const low = page.getByRole('link', {name: 'stale-snapshot', exact: true});
     await low.waitFor();
+    const lengths = page.getByRole('spinbutton', {name:'Min steps'});
+    await page.getByRole('spinbutton', {name:'Training step'}).fill('24');
+    await page.getByText(/No matching trajectories/).waitFor();
+    await page.getByRole('spinbutton', {name:'Training step'}).fill('240');
+    await lengths.fill('4');
+    assert.deepEqual(await page.locator('[data-select-rollout]').allTextContents(), ['current-snapshot']);
+    await lengths.fill('');
+    await page.getByRole('combobox', {name:'Sort by'}).selectOption('steps-high');
+    assert.deepEqual(await page.locator('[data-select-rollout]').allTextContents(), ['current-snapshot', 'stale-snapshot']);
+    await page.getByRole('spinbutton', {name:'Max steps'}).fill('3');
     assert.equal(media.length, 0, 'Browsing fetched a transcript body');
     await low.click();
     const east = page.locator('[data-view-key="east"]');
-    await east.getByText('Pending', {exact: true}).waitFor();
+    await east.getByText('Awaiting output', {exact: true}).waitFor();
+    assert.equal(await east.locator('.traj-output').count(), 0);
+    const agentStep = page.locator('[data-atif-step="3"]');
+    assert(await agentStep.evaluate(step =>
+        Boolean(step.querySelector('[data-view-key="reasoning"]').compareDocumentPosition(
+            step.querySelector('.traj-message')) & Node.DOCUMENT_POSITION_FOLLOWING)));
+    assert.equal(await agentStep.locator('[data-view-key="reasoning"] pre').textContent(), '');
+    await agentStep.getByText('Reasoning', {exact:true}).click();
+    await agentStep.getByText('Both warehouse counts must come from the same daily snapshot.').waitFor();
+    await agentStep.getByText('Reasoning', {exact:true}).click();
     const input = east.getByText('Input', {exact: true});
     const output = east.locator('.traj-output > summary');
     const results = east.locator('.traj-results');
@@ -70,8 +89,6 @@ try {
     await page.keyboard.press('Enter');
     assert.match(await east.innerText(), /2026-04-17/);
     assert.equal(await results.isVisible(), false);
-    await output.click();
-    await results.getByText('Waiting for output…').waitFor();
     const scroll = page.locator('.traj-scroll');
     await scroll.evaluate(node => { node.scrollTop = node.scrollHeight; });
     example.child.stdin.write('\n');
@@ -79,6 +96,8 @@ try {
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await page.locator('[data-atif-step="6"]').waitFor({state: 'attached'});
     assert(await scroll.evaluate(n => Math.abs(n.scrollHeight - n.clientHeight - n.scrollTop) < 5));
+    assert.equal(await results.locator('pre').count(), 0);
+    await output.click();
     await results.getByText(/east-0051/).waitFor();
     assert.match(await east.innerText(), /"units": 51/);
     assert.match(await east.innerText(), /"warehouse": "east"/);
@@ -131,6 +150,8 @@ try {
     assert.equal(await east.isVisible(), false);
     await page.getByLabel('Show tools').check();
     await page.getByRole('button', {name:'Back to trajectories'}).click();
+    assert.equal(await page.getByLabel('Max steps').inputValue(), '3');
+    await page.getByRole('button', {name:'Reset', exact:true}).click();
     await page.getByRole('link', {name:'current-snapshot', exact:true}).click();
     await page.getByText('The two warehouses held 84 units.').waitFor();
     assert.equal(new URL(page.url()).searchParams.get('step'), null);
@@ -154,6 +175,7 @@ try {
     const fixture = launch([join(root, 'tests/fixtures/trajectory_catalog.py'), join(directory, 'data'), '3000']);
     await waitForLine(fixture.lines, 'Catalog ready.');
     await verifyLargeCatalog(page, url, media);
+    await verifyLongRecording(page);
     assert.deepEqual(errors, []);
     console.log('PASS: live trajectory workflow and bounded project and run browsing with 3,001 imported rollouts');
 } catch (error) {
@@ -163,6 +185,45 @@ try {
     await browser?.close();
     for (const child of children) child.kill();
     await rm(directory, {recursive: true, force: true});
+}
+
+/** Verify a long recording with large tool arguments, missing results and repeated visits. */
+async function verifyLongRecording(page) {
+    const report = await page.evaluate(async () => {
+        const {createTrajectoryViewer} = await import('./trajectory-view.mjs');
+        const args = Object.fromEntries(Array.from({length:100}, (_, i) => [`field-${i}`, i]));
+        const steps = Array.from({length:200}, (_, i) => ({
+            step_id:i+1, source:'agent', message:'Check stock',
+            tool_calls:[{tool_call_id:'lookup', function_name:'lookup', arguments:args}],
+            observation:{results:i === 0 ? [] : [{source_call_id:'lookup', content:JSON.stringify(args)}]},
+        }));
+        const doc = {schema_version:'ATIF-v1.8', agent:{name:'inventory', version:'1'}, steps};
+        const file = {name:'trajectory.json', path:'blobs/test', rolloutId:'long'};
+        const run = {key:'test/run', id:'run', artifacts:[{name:'long', files:[file]}]};
+        let reads = 0;
+        const viewer = createTrajectoryViewer({read:async () => { reads++; return doc; }, registerDownload:() => 1});
+        const root = document.createElement('main');
+        document.body.append(root);
+        async function open(id) {
+            root.innerHTML = viewer.render(run, id);
+            await viewer.hydrate(root);
+        }
+        try {
+            await open('long');
+            const scroll = root.querySelector('.traj-scroll');
+            const missing = scroll.querySelector('[data-atif-step="1"] .traj-status').textContent;
+            const collapsedTokens = scroll.querySelectorAll('.traj-key').length;
+            const button = scroll.querySelector('.traj-output summary');
+            button.click();
+            const openTokens = root.querySelectorAll('.traj-output .traj-key').length;
+            await open('long');
+            const retained = button === root.querySelector('.traj-output summary');
+            await open();
+            await open('long');
+            return {missing, collapsedTokens, openTokens, retained, reads};
+        } finally { root.remove(); }
+    });
+    assert.deepEqual(report, {missing:'No output recorded', collapsedTokens:0, openTokens:100, retained:true, reads:1});
 }
 
 /** Verify the adjacent input toggle and the full-width output at either viewport size. */
@@ -203,6 +264,25 @@ async function verifyLargeCatalog(page, url, media) {
     await scope.click();
     assert.equal(await rows.count(), 10);
     await page.getByRole('button', {name:'Next collections'}).click();
+    await page.getByLabel('Producing run').fill('Inventory');
+    await page.getByLabel('Batch', {exact:true}).fill('audit-06');
+    await page.getByLabel('Prompt group').fill('stock');
+    await page.getByLabel('Training step').fill('245');
+    await page.getByLabel('Min steps').fill('7');
+    await page.getByLabel('Max steps').fill('7');
+    assert.match(await page.getByRole('navigation', {name:'Collection pages'}).innerText(), /1–10 of 499/);
+    await rows.first().click();
+    const chosen = await rows.first().innerText();
+    await page.reload();
+    await page.locator('[data-artifact-collection][aria-current]').waitFor();
+    assert.equal(await page.locator('[data-artifact-collection][aria-current]').innerText(), chosen);
+    assert.equal(await page.getByLabel('Min steps').inputValue(), '7');
+    await page.getByLabel('Training step').fill('24');
+    await page.getByRole('heading', {name:'No matching trajectories'}).waitFor();
+    assert.equal(await rows.count(), 0);
+    await page.getByRole('button', {name:'Clear filters'}).click();
+    assert.equal(await rows.count(), 10);
+    assert.equal(media.length, reads, 'Project filters fetched transcript bodies');
     await page.getByRole('searchbox', {name:'Search trajectories'}).fill('sample-02999');
     assert.equal(await rows.count(), 1);
     await rows.click();
@@ -218,6 +298,14 @@ async function verifyLargeCatalog(page, url, media) {
     const matches = page.locator('[data-select-rollout]');
     await search.waitFor();
     assert.equal(await matches.count(), 25);
+    await search.fill('sample-02999');
+    await page.getByLabel('Min steps').fill('7');
+    await page.getByText(/No matching trajectories/).waitFor();
+    await page.getByRole('button', {name:'Load step counts'}).click();
+    await matches.first().waitFor();
+    assert.equal(await matches.first().innerText(), 'sample-02999');
+    assert.equal(await page.getByRole('button', {name:'Load step counts'}).count(), 0);
+    await page.getByRole('button', {name:'Reset', exact:true}).click();
     const listReads = media.length;
     await page.getByLabel('Batch', {exact:true}).selectOption('audit-06');
     await page.getByLabel('Prompt group', {exact:true}).selectOption('stock');

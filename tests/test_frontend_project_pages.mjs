@@ -164,3 +164,34 @@ test('a project containing only trajectories starts with one browse action and p
     const last = artifactCollections(runs).at(-1);
     assert.match(page(runs, {collection:last.key}), /aria-current="true"/);
 });
+
+test('project trajectory filters select one matching version, producing run and file', () => {
+    const transcript = (rolloutId, count) => ({
+        name:`${rolloutId}/trajectory.json`, rolloutId, trajectory_step_count:count,
+    });
+    const older = manifest('v0', {artifact_type:'trajectory',
+        metadata:{trajectory:{rollout_id:'earlier', batch_id:'Audit', prompt_group_id:'Stock', training_step:0}},
+        files:[transcript('short', 2), transcript('long', 7)]});
+    const newer = manifest('v1', {artifact_type:'trajectory',
+        metadata:{trajectory:{rollout_id:'later', batch_id:'Test', training_step:10}},
+        files:[transcript('unknown')]});
+    const runs = [
+        run('a', {artifacts:[older, newer]}),
+        run('b', {name:'Second producer', artifacts:[{...older,
+            files:[transcript('short-b', 2), transcript('long-b', 7)]}]}),
+        run('reader', {used_artifacts:[{artifact_id:'same-id'}]}),
+    ];
+    const filters = {catalog:'trajectories', producer:'SECOND', batch:'audi',
+        promptGroup:'sto', trainingStep:'0', minSteps:'7', maxSteps:'7'};
+    const html = page(runs, filters);
+    assert.match(html, /<strong>earlier<\/strong><span>Second producer<\/span>/);
+    assert.match(html, /data-trajectory-run="team\/project\/b" data-trajectory-id="long-b"/);
+    assert.match(html, /<h2>earlier<\/h2>/);
+    assert.doesNotMatch(html, /v1 · latest/);
+    assert.match(page(runs, {...filters, tab:'lineage'}), /Usage without a recorded version/);
+    for (const override of [{trainingStep:'10'}, {minSteps:'3', maxSteps:'6'}, {producer:'reader'}]) {
+        assert.match(page(runs, {...filters, ...override}), /No matching trajectories/);
+    }
+    assert.match(page(runs, {catalog:'trajectories', trainingStep:'10', minSteps:'0'}), /No matching trajectories/);
+    assert.doesNotMatch(page(runs, {catalog:'artifacts'}), /data-artifact-filter=/);
+});
