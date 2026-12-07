@@ -51,8 +51,8 @@ Stop requests go to their own prefix per training process
 ## Installation and connection
 
 ```bash
-python -m pip install 'backprop-foundry[bucket] @ git+https://github.com/tginart/backprop.git@v0.1.7'        # GCS
-python -m pip install 'backprop-foundry[bucket,aws] @ git+https://github.com/tginart/backprop.git@v0.1.7'    # S3
+python -m pip install 'backprop-foundry[bucket] @ git+https://github.com/tginart/backprop.git@v0.1.8'        # GCS
+python -m pip install 'backprop-foundry[bucket,aws] @ git+https://github.com/tginart/backprop.git@v0.1.8'    # S3
 ```
 
 Training jobs select the backend with environment variables or a connection file:

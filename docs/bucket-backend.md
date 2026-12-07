@@ -7,8 +7,8 @@ See the [bucket backend README](../backend/bucket/README.md) for the architectur
 ## 1. Install
 
 ```bash
-python -m pip install 'backprop-foundry[bucket] @ git+https://github.com/tginart/backprop.git@v0.1.7'        # GCS
-python -m pip install 'backprop-foundry[bucket,aws] @ git+https://github.com/tginart/backprop.git@v0.1.7'    # S3
+python -m pip install 'backprop-foundry[bucket] @ git+https://github.com/tginart/backprop.git@v0.1.8'        # GCS
+python -m pip install 'backprop-foundry[bucket,aws] @ git+https://github.com/tginart/backprop.git@v0.1.8'    # S3
 ```
 
 ## 2. Grant access

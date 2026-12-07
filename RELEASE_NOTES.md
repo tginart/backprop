@@ -1,5 +1,18 @@
 # Release notes
 
+## 0.1.8
+
+In a run’s **Trajectories** tab, filter by training step or transcript length
+and sort by the number of steps. In **Projects → Artifacts → Trajectories**,
+filter across runs by producing run, batch, prompt group, training step, or
+transcript length.
+
+Long live transcripts show the first eight steps while the rest load. The viewer
+shows reasoning above each agent reply and formats tool inputs and outputs when
+you expand them. Completed calls without a recorded result show **No output
+recorded**. [Trajectory viewer](docs/interface.md#inspect-a-trajectory) ·
+[PR 15](https://github.com/tginart/backprop/pull/15)
+
 ## 0.1.7
 
 Local and bucket dashboards now include **Mission Control**. Trainers can
