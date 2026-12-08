@@ -1,6 +1,6 @@
 # Python API support
 
-This guide describes Backprop **0.1.8**: experiment logging, distributed logging,
+This guide describes Backprop **0.1.9**: experiment logging, distributed logging,
 artifacts and experiment inspection through the W&B **0.30.0** Python API. It lists
 supported names, Foundry differences and runtime requirements.
 
