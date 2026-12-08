@@ -393,7 +393,8 @@ function render({restore = null} = {}) {
     const error = state.error ? `<p class="notice error" role="alert">${e(state.error)}</p>` : '';
     replaceView(app, `<main class="trajectory-page">${error}${trajectoryViewer.render(readerRun, state.rollout, state.step)}</main>`);
   } else {
-    replaceView(app, `${renderTopbar()}<div class="shell ${state.compactNavigation ? 'compact-navigation' : ''}">${renderSidebar()}<main class="main ${['workspace','runs','run'].includes(state.view)?'workbench-main':''}">${renderMain()}</main></div>`);
+    const isWorkbench = model.runs.length > 0 && ['workspace', 'runs', 'run'].includes(state.view);
+    replaceView(app, `${renderTopbar()}<div class="shell ${state.compactNavigation ? 'compact-navigation' : ''}">${renderSidebar()}<main class="main ${isWorkbench ? 'workbench-main' : ''}">${renderMain()}</main></div>`);
   }
   const missionRoot = app.querySelector('[data-mission-root]');
   if (missionRoot) {

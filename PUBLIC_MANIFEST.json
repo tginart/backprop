@@ -3879,8 +3879,8 @@
     },
     {
       "path": "web/app.mjs",
-      "bytes": 168664,
-      "sha256": "27191273e1a4919b6a8ab6a856eed1915ee24654a17c888d6ed7c0cce6229826"
+      "bytes": 168732,
+      "sha256": "2d1758f4868f9458611d6f1f64a602f8a4e45e5c1ec134326b43e3cde79e181d"
     },
     {
       "path": "web/artifact-collections.mjs",
