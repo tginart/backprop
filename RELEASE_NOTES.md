@@ -1,5 +1,15 @@
 # Release notes
 
+## 0.1.9
+
+Mission Control panes show horizontal scrollbars by default and preserve both
+horizontal and vertical scroll positions as live data refreshes.
+[PR 18](https://github.com/tginart/backprop/pull/18)
+
+Empty Workspace and Runs pages now use the same page padding as other empty
+project pages. Populated workbenches keep their existing layout.
+[PR 17](https://github.com/tginart/backprop/pull/17)
+
 ## 0.1.8
 
 In a run’s **Trajectories** tab, filter by training step or transcript length
