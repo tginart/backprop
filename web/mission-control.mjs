@@ -204,7 +204,8 @@ export class MissionView {
         const focus = this.root.contains(document.activeElement) ? document.activeElement : null;
         const knob = focus?.dataset.knob, reason = focus?.hasAttribute('data-reason');
         const caret = reason ? [focus.selectionStart, focus.selectionEnd] : null;
-        const scroll = [...this.root.querySelectorAll('[data-widget]')].map(el => [el.dataset.widget, el.scrollTop]);
+        const scroll = [...this.root.querySelectorAll('[data-widget]')].map(el =>
+            [el.dataset.widget, el.scrollTop, el.scrollLeft]);
         const notice = [this.fetchError, this.message].filter(Boolean).map(e).join(' · ');
         const receipt = data.knobs_applied, pending = this.pending();
         const status = !data.version ? '' : pending ? 'Pending' : receipt.rejected_reason ?
@@ -239,9 +240,12 @@ export class MissionView {
             };
             bindChart(el, spec, zoom);
         }
-        for (const [id, top] of scroll) {
+        for (const [id, top, left] of scroll) {
             const el = this.root.querySelector('[data-widget="' + CSS.escape(id) + '"]');
-            if (el) el.scrollTop = top;
+            if (el) {
+                el.scrollTop = top;
+                el.scrollLeft = left;
+            }
         }
         if (knob || reason) this.root.querySelector(knob ? '[data-knob="' + CSS.escape(knob) + '"]' :
             '[data-reason]')?.focus({preventScroll: true});
