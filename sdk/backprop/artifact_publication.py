@@ -64,4 +64,7 @@ def _collection_types(
         collections.setdefault(payload["name"], set()).add(payload["artifact_type"])
     if is_bucket:
         run._artifact_collection_types[scope] = collections
+        run._artifact_collection_members[scope] = {
+            event["payload"]["artifact_id"] for event in records
+        }
     return collections

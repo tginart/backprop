@@ -581,6 +581,34 @@ class ArtifactPublicationTests(BucketTestCase):
                     read.assert_called_once_with(entity="team", project="project")
                 run.finish()
 
+    def test_relogged_collection_snapshot_keeps_remote_edits(self) -> None:
+        """Purpose: Preserve projected collection edits after an output relationship.
+        Input: Existing artifacts whose collections have a new name or type.
+        Output: Valid new versions succeed, and genuine conflicts still fail.
+        """
+        for field in ("name", "type"):
+            with self.subTest(field=field):
+                name = f"relogged-{field}"
+                producer = self.run_handle()
+                producer.log_artifact(backprop.Artifact(name, "dataset"))
+                producer.finish()
+                api = backprop.Api._from_store(self.store, entity="team", project="project")
+                collection = api.artifact_collection("dataset", name)
+                setattr(collection, field, "renamed" if field == "name" else "model")
+                collection.save()
+                existing = api.artifact(f"{collection.name}:latest")
+                with self.run_handle() as run:
+                    with patch.object(self.store, "read_events", wraps=self.store.read_events) as read:
+                        for _ in range(2):
+                            run.log_artifact(existing)
+                            run.log_artifact(backprop.Artifact(name, "model"))
+                        occupied_name = "renamed" if field == "name" else name
+                        wrong_type = "model" if field == "name" else "dataset"
+                        with self.assertRaisesRegex(ValueError, "already exists with type"):
+                            run.log_artifact(backprop.Artifact(occupied_name, wrong_type))
+                        # One type snapshot, plus one source-manifest read per relog.
+                        self.assertEqual(read.call_count, 3, read.call_args_list)
+
     def test_offline_handoff_refreshes_the_source_collection_snapshot(self) -> None:
         """Purpose: Include input manifests published through a transfer journal.
         Input: Same-namespace and cross-namespace offline artifact transfers.

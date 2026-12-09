@@ -91,7 +91,9 @@ def publish_pending(artifact, run):
         # Release the transfer lock before the run lock to preserve lock order.
         if getattr(run._sink, "config", {}).get("backend") == "bucket":
             with run._lock:
-                run._artifact_collection_types.pop((artifact.entity, artifact.project), None)
+                scope = (artifact.entity, artifact.project)
+                run._artifact_collection_types.pop(scope, None)
+                run._artifact_collection_members.pop(scope, None)
     # Preserve existing Python entry handles while changing only their verified
     # storage location. Contents, digest, birth identity and ownership do not move.
     from .artifacts import _freeze
