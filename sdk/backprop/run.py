@@ -161,6 +161,9 @@ class Run(MissionControl):
         if any(c in self.entity for c in "/\\"):
             raise UsageError("Entity cannot contain path separators")
         self._rollout_ids: set[str] = set()
+        self._artifact_collection_types: dict[
+            tuple[str, str], dict[str, set[str]]
+        ] = {}
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._wake = threading.Event()
@@ -692,6 +695,11 @@ class Run(MissionControl):
                                   "timestamp": self._last_event_time.isoformat(),
                                   "run_id": self.id, "project": self.project, "entity": self.entity,
                                   "type": kind, "payload": payload})
+            collections = self._artifact_collection_types.get((self.entity, self.project))
+            if collections is not None:
+                manifests = [payload] if kind == "artifact" else payload.get("artifacts", [])
+                for manifest in manifests:
+                    collections.setdefault(manifest["name"], set()).add(manifest["artifact_type"])
             if self._debug is not None:
                 self._debug.internal(f"Appended {kind}; journal events={self._journal.count}")
 
