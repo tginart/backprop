@@ -58,8 +58,12 @@ try{
   assert.equal(await disclosure.evaluate(node=>node.open),false);
   assert.equal(await slider.isVisible(),false,'compact smoothing starts collapsed');
   const plotHeight = await card.locator('.chart-plot').evaluate(node=>node.clientHeight);
+  const closedToggle = await summary.boundingBox();
   await summary.focus();await summary.press('Enter');
   await slider.waitFor();
+  await disclosure.evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
+  const openToggle = await summary.boundingBox();
+  assert(Math.abs(openToggle.x-closedToggle.x)<1,'the disclosure toggle stays under the pointer during expansion');
   assert.equal(await other.locator('.chart-smoothing--compact').evaluate(node=>node.open),false,'disclosures are independent');
   assert.equal(await card.locator('.chart-plot').evaluate(node=>node.clientHeight),plotHeight,'horizontal expansion keeps the plot height');
   const before=await line.getAttribute('d'), otherBefore=await other.locator('.chart-line').getAttribute('d');
