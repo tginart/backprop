@@ -1,5 +1,5 @@
 /** Real application -> synthetic Foundry transport -> live metric controls.
- * Checks slider capture/focus, raw overlays, panel isolation, zoom, expanded
+ * Checks compact disclosures, slider capture/focus, raw overlays, panel isolation, zoom, expanded
  * copies, reload persistence and responsive layout under the release CSP.
  * Main caller: node tests/browser_chart_smoothing_qa.mjs with Playwright installed.
  */
@@ -52,7 +52,20 @@ try{
   await page.goto(`http://127.0.0.1:${server.address().port}/?project=smoothing-demo`);
   const card=page.locator('#app [data-metric="train/loss"]'), other=page.locator('#app [data-metric="train/accuracy"]');
   const slider=card.locator('[data-panel-smoothing]'), line=card.locator('.chart-line');
+  await slider.waitFor({state:'attached'});
+  const disclosure = card.locator('.chart-smoothing--compact');
+  const summary = disclosure.locator('summary');
+  assert.equal(await disclosure.evaluate(node=>node.open),false);
+  assert.equal(await slider.isVisible(),false,'compact smoothing starts collapsed');
+  const plotHeight = await card.locator('.chart-plot').evaluate(node=>node.clientHeight);
+  const closedToggle = await summary.boundingBox();
+  await summary.focus();await summary.press('Enter');
   await slider.waitFor();
+  await disclosure.evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
+  const openToggle = await summary.boundingBox();
+  assert(Math.abs(openToggle.x-closedToggle.x)<1,'the disclosure toggle stays under the pointer during expansion');
+  assert.equal(await other.locator('.chart-smoothing--compact').evaluate(node=>node.open),false,'disclosures are independent');
+  assert.equal(await card.locator('.chart-plot').evaluate(node=>node.clientHeight),plotHeight,'horizontal expansion keeps the plot height');
   const before=await line.getAttribute('d'), otherBefore=await other.locator('.chart-line').getAttribute('d');
   assert.equal(await card.locator('.chart-raw-line').count(),0);
   await slider.focus();
@@ -65,10 +78,24 @@ try{
   await slider.dispatchEvent('change');
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('backprop.exploration.v1')));
   assert.equal(new Map(saved.panelSettings).get(JSON.stringify(['demo-user/smoothing-demo','train/loss'])).smoothing,.75);
+  const smoothed = await line.getAttribute('d');
+  const valueBounds = await disclosure.locator('output').boundingBox();
+  const valueCenter = {x:valueBounds.x+valueBounds.width/2,y:valueBounds.y+valueBounds.height/2};
+  await page.mouse.click(valueCenter.x,valueCenter.y);
+  assert.equal(await disclosure.evaluate(node=>node.open),false);
+  await slider.waitFor({state:'hidden'});
+  assert.equal(await disclosure.locator('output').textContent(),'0.75');
+  assert.equal(await line.getAttribute('d'),smoothed,'collapse retains the smoothing value');
+  await page.mouse.click(valueCenter.x,valueCenter.y);
+  assert.equal(await disclosure.evaluate(node=>node.open),true,'the displayed value also opens the disclosure');
+  await summary.press('Space');
+  await slider.waitFor({state:'hidden'});
+  await summary.press('Enter');
+  await slider.waitFor();
 
   // Native dragging updates mid-gesture without replacing the captured control.
   const bounds=await slider.boundingBox(), x=fraction=>bounds.x+7+fraction*(bounds.width-14), y=bounds.y+bounds.height/2;
-  await page.mouse.move(x(.75/.98),y);await page.mouse.down();await page.mouse.move(x(.35/.98),y,{steps:5});
+  await page.mouse.move(x(.75),y);await page.mouse.down();await page.mouse.move(x(.35),y,{steps:5});
   assert.notEqual(await card.locator('output').textContent(),'0.75');
   assert(await slider.evaluate(node=>node===window.originalSlider));
   await page.mouse.up();
@@ -86,6 +113,9 @@ try{
 
   await card.locator('[data-expand]').click();
   const expanded=page.locator('#chart-dialog [data-metric="train/loss"]');
+  assert.equal(await expanded.locator('[data-panel-smoothing]').isVisible(),true,'expanded smoothing is always visible');
+  assert.equal(await expanded.locator('.chart-smoothing summary').count(),0);
+  assert((await expanded.locator('[data-panel-smoothing]').boundingBox()).width > (await slider.boundingBox()).width,'expanded smoothing has a larger slider');
   assert.equal(await expanded.locator('[data-panel-smoothing]').inputValue(),'0.85');
   await page.evaluate(() => {
     window.previousMain = document.querySelector('#app .main');
@@ -93,6 +123,7 @@ try{
   });
   await page.waitForFunction(() =>
     document.querySelector('#app .main') !== window.previousMain);
+  assert.equal(await disclosure.evaluate(node=>node.open),true,'refresh preserves the disclosure state');
   for (const viewport of [
     {width:1440,height:900}, {width:2560,height:1440},
     {width:1440,height:500}, {width:390,height:844}, {width:844,height:390},
@@ -158,21 +189,68 @@ try{
   await _assertExpandedLayout(page, {width:1440,height:900});
   assert.equal(await expanded.locator('[data-panel-smoothing]').inputValue(),'0.65');
   await page.getByRole('button',{name:'Close expanded chart',exact:true}).click();
-  await page.reload();await slider.waitFor();
+  await page.reload();await slider.waitFor({state:'attached'});
   assert.equal(await slider.inputValue(),'0.65');assert.equal(await card.locator('.chart-raw-line').count(),1);
+  assert.equal(await slider.isVisible(),false,'reload keeps compact controls collapsed');
+  await summary.click();
   await slider.focus();await page.keyboard.press('ArrowRight');assert.equal(await slider.inputValue(),'0.66');
 
+  await slider.fill('0.98');
+  await slider.press('ArrowRight');
+  assert.equal(await card.locator('output').textContent(),'0.99');
+  const at99 = await line.getAttribute('d');
+  await slider.press('ArrowRight');
+  assert.equal(await card.locator('output').textContent(),'0.999');
+  assert.equal(await slider.getAttribute('aria-valuetext'),'0.999');
+  assert.notEqual(await line.getAttribute('d'),at99,'the final level increases smoothing');
+  const highSaved = await page.evaluate(()=>JSON.parse(localStorage.getItem('backprop.exploration.v1')));
+  assert.equal(new Map(highSaved.panelSettings).get(JSON.stringify(['demo-user/smoothing-demo','train/loss'])).smoothing,.999);
+  await page.reload();await slider.waitFor({state:'attached'});
+  assert.equal(await slider.inputValue(),'1');
+  assert.equal(await card.locator('output').textContent(),'0.999');
+  await card.locator('[data-expand]').click();
+  assert.equal(await expanded.locator('output').textContent(),'0.999');
+  await expanded.locator('[data-panel-smoothing]').press('ArrowLeft');
+  assert.equal(await card.locator('output').textContent(),'0.99');
+  assert.equal(await expanded.locator('output').textContent(),'0.99');
+  await page.getByRole('button',{name:'Close expanded chart',exact:true}).click();
+  assert.equal(await slider.isVisible(),false,'expanded changes do not open the compact disclosure');
+  await summary.click();
+  await slider.press('ArrowRight');
+
+  for (const width of [701,740,800,1101,390]) {
+    await page.setViewportSize({width,height:900});
+    await card.scrollIntoViewIfNeeded();
+    await disclosure.evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
+    const track = await slider.boundingBox(), label = await slider.locator('..').boundingBox();
+    assert(track.width>=45 && track.x>=label.x && track.x+track.width<=label.x+label.width+.5,'the whole slider remains visible in narrow panels');
+    const hitTrack = await slider.evaluate(node=>{
+      const bounds=node.getBoundingClientRect();
+      return document.elementFromPoint(bounds.x+bounds.width/2,bounds.y+bounds.height/2)===node;
+    });
+    assert(hitTrack,'the visible track receives pointer input');
+    await page.mouse.click(track.x+track.width/2,track.y+track.height/2);
+    assert(Number(await slider.inputValue())>0 && Number(await slider.inputValue())<1,'pointer input changes smoothing');
+  }
+  await slider.press('End');
   await page.setViewportSize({width:390,height:844});
+  await slider.scrollIntoViewIfNeeded();
   const mobile=await slider.boundingBox(),panel=await card.boundingBox();
   assert(mobile.x>=panel.x && mobile.x+mobile.width<=panel.x+panel.width,'mobile slider fits its panel');
   assert(await card.locator('.chart-plot').evaluate(node=>node.clientHeight>=95),'mobile chart keeps room for data');
+  await card.screenshot({path:'/tmp/backprop-smoothing-accordion-open.png'});
+  const mobilePlotHeight = await card.locator('.chart-plot').evaluate(node=>node.clientHeight);
+  await summary.click();
+  await slider.waitFor({state:'hidden'});
+  assert.equal(await card.locator('.chart-plot').evaluate(node=>node.clientHeight),mobilePlotHeight);
+  await card.screenshot({path:'/tmp/backprop-smoothing-accordion-closed.png'});
   await page.screenshot({path:'/tmp/backprop-smoothing-mobile.png',fullPage:true});
   await page.setViewportSize({width:1440,height:900});
   await page.screenshot({path:'/tmp/backprop-smoothing-desktop.png',fullPage:true});
   await slider.evaluate(node=>{node.value='0';node.dispatchEvent(new Event('input',{bubbles:true}));node.dispatchEvent(new Event('change',{bubbles:true}));});
   assert.equal(await card.locator('.chart-raw-line').count(),0);assert.equal(await line.getAttribute('d'),before);
   assert.equal(JSON.stringify(events),original);assert.deepEqual(errors,[]);
-  console.log('PASS: live slider, pointer capture, keyboard, faint raw data, isolation, zoom, expansion, persistence and mobile layout; no browser errors');
+  console.log('PASS: compact accordion, full expanded slider, live updates, pointer capture, keyboard, raw data, isolation, zoom, persistence and mobile layout; no browser errors');
 }finally{
   await browser?.close();await new Promise(resolve=>server.close(resolve));
 }

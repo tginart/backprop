@@ -110,5 +110,24 @@ test('browser editor resets only a draft, cancels cleanly and applies validated 
   await page.getByRole('button',{name:'Use inherited defaults'}).click();
   await page.getByRole('button',{name:'Apply settings'}).click();
   assert.deepEqual(await page.evaluate(()=>window.applied.at(-1)),{});
+
+  await open({smoothing:.98});
+  await page.getByRole('tab',{name:'Display',exact:true}).click();
+  const slider = page.locator('[name="smoothing"]');
+  await slider.press('ArrowRight');
+  assert.equal(await page.locator('.editor-smoothing').textContent(),'0.99');
+  await slider.press('ArrowRight');
+  assert.equal(await page.locator('.editor-smoothing').textContent(),'0.999');
+  assert.equal(await slider.getAttribute('aria-valuetext'),'0.999');
+  assert.equal(await page.evaluate(()=>window.previews.at(-1).smoothing),.999);
+  await page.getByRole('button',{name:'Apply settings'}).click();
+  assert.deepEqual(await page.evaluate(()=>window.applied.at(-1)),{smoothing:.999});
+  await open({smoothing:.999});
+  assert.equal(await slider.inputValue(),'1');
+  assert.equal(await page.evaluate(()=>window.previews.at(-1).smoothing),.999);
+  await page.getByRole('button',{name:'Use inherited defaults'}).click();
+  assert.equal(await slider.inputValue(),'0.2');
+  await page.getByRole('button',{name:'Apply settings'}).click();
+  assert.deepEqual(await page.evaluate(()=>window.applied.at(-1)),{});
   assert.deepEqual(errors,[]);
 });

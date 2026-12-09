@@ -24,3 +24,24 @@ export function smoothSeries(points, {smoothing = 0, smoothingMethod = 'ema', vi
     });
   });
 }
+
+/**
+ * Purpose: Map the final slider step to extra smoothing below one.
+ * Input: A linear slider value from zero to one, in steps of 0.01.
+ * Output: The smoothing value, with 0.999 at the final step.
+ * @param {number} value
+ * @returns {number}
+ */
+export function smoothingFromSlider(value) {
+    return value === 1 ? 0.999 : value;
+}
+
+/** @param {number} smoothing @returns {number} */
+export function smoothingToSlider(smoothing) {
+    return smoothing === 0.999 ? 1 : smoothing;
+}
+
+/** @param {number} smoothing @returns {string} */
+export function formatSmoothing(smoothing) {
+    return smoothing.toFixed(smoothing > 0.99 ? 3 : 2);
+}

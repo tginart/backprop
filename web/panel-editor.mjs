@@ -8,6 +8,7 @@
  */
 import { escapeHtml as e } from './model.mjs';
 import { resolvePanel, validatePanel } from './workspace.mjs';
+import { formatSmoothing, smoothingFromSlider, smoothingToSlider } from './smoothing.mjs';
 
 /** Resolve editor values while preserving live workspace/section inheritance.
  * Main callers: opening the editor, draft reset and override comparison.
@@ -76,7 +77,7 @@ export function openPanelEditor({ dialog, metric, metrics, defaults, settings, g
           <label>X axis label<input name="xLabel" value="${e(draft.xLabel)}" placeholder="Automatic" maxlength="160"></label>
           <label>Y axis label<input name="yLabel" value="${e(draft.yLabel)}" placeholder="Automatic" maxlength="160"></label>
           <label>Smoothing method<select name="smoothingMethod" aria-label="Smoothing method">${options([['twema','Time-weighted EMA'],['ema','EMA']], draft.smoothingMethod)}</select></label>
-          <label>Smoothing <span class="editor-smoothing">${draft.smoothing.toFixed(2)}</span><input type="range" name="smoothing" min="0" max="0.98" step="0.02" value="${draft.smoothing}"></label>
+          <label>Smoothing <span class="editor-smoothing">${formatSmoothing(draft.smoothing)}</span><input type="range" name="smoothing" min="0" max="1" step="0.01" value="${smoothingToSlider(draft.smoothing)}" aria-valuetext="${formatSmoothing(draft.smoothing)}"></label>
           <label class="check-label"><input type="checkbox" name="showRaw" ${draft.showRaw ? 'checked' : ''}> Show raw values behind smoothed line</label>
           <label class="check-label"><input type="checkbox" name="showLegend" ${draft.showLegend ? 'checked' : ''}> Show run legend and latest values</label>
         </fieldset>
@@ -88,7 +89,7 @@ export function openPanelEditor({ dialog, metric, metrics, defaults, settings, g
   const form = dialog.querySelector('form');
   const read = () => {
     const values = new FormData(form), result = {title:values.get('title'), yMetric:values.get('yMetric'), secondMetric:values.get('secondMetric'),
-      xAxis:values.get('xAxis'), kind:values.get('kind'), smoothing:Number(values.get('smoothing')), smoothingMethod:values.get('smoothingMethod'),
+      xAxis:values.get('xAxis'), kind:values.get('kind'), smoothing:smoothingFromSlider(Number(values.get('smoothing'))), smoothingMethod:values.get('smoothingMethod'),
       groupBy:values.get('groupBy'),aggregation:values.get('aggregation'),range:values.get('range'), maxRuns:Number(values.get('maxRuns')), xLabel:values.get('xLabel'), yLabel:values.get('yLabel')};
     for (const key of ['logScale', 'showRaw', 'showLegend']) result[key] = values.has(key);
     for (const key of ['xMin', 'xMax', 'yMin', 'yMax']) if (values.get(key) !== '') result[key] = Number(values.get(key));
@@ -98,7 +99,8 @@ export function openPanelEditor({ dialog, metric, metrics, defaults, settings, g
     const value = read(), error = validateEditorDraft(value), notice = dialog.querySelector('.editor-error');
     notice.textContent = error; notice.hidden = !error;
     form.querySelector('[type="submit"]').disabled = Boolean(error);
-    dialog.querySelector('.editor-smoothing').textContent = value.smoothing.toFixed(2);
+    dialog.querySelector('.editor-smoothing').textContent = formatSmoothing(value.smoothing);
+    form.elements.smoothing.setAttribute('aria-valuetext', formatSmoothing(value.smoothing));
     dialog.querySelector('[data-preview-limit]').textContent = error ? '' : `Preview run limit: ${value.maxRuns}. Uses the first visible runs in workspace order.`;
     if (!error) renderPreview(dialog.querySelector('[data-panel-preview]'), value);
   };
@@ -132,6 +134,7 @@ export function openPanelEditor({ dialog, metric, metrics, defaults, settings, g
     const inherited = resolveEditorDraft(defaults, {}, metric);
     for (const control of form.querySelectorAll('[name]')) {
       if (control.type === 'checkbox') control.checked = Boolean(inherited[control.name]);
+      else if (control.name === 'smoothing') control.value = smoothingToSlider(inherited.smoothing);
       else control.value = inherited[control.name] ?? '';
     }
     updatePreview();

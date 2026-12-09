@@ -17,7 +17,7 @@ export function chartDefaultsFields(settings,axes,inherit='Inherit workspace') {
   const number=(key,label,extra='')=>`<label>${label}<input name="${key}" type="number" step="any" value="${e(settings[key]??'')}" placeholder="${e(inherit)}" ${extra}></label>`;
   return option('xAxis','Default X axis',axes)+`<div class="bound-grid">${number('xMin','X minimum')}${number('xMax','X maximum')}${number('yMin','Y minimum')}${number('yMax','Y maximum')}</div>`+
     option('logScale','Default Y scale',[[false,'Linear'],[true,'Logarithmic']])+option('kind','Plot style',[['line','Line'],['scatter','Scatter'],['area','Area'],['bar','Bar']])+
-    option('smoothingMethod','Smoothing method',[['twema','Time-weighted EMA'],['ema','EMA']])+number('smoothing','Default smoothing','min="0" max="0.98"')+
+    option('smoothingMethod','Smoothing method',[['twema','Time-weighted EMA'],['ema','EMA']])+number('smoothing','Default smoothing','min="0" max="0.999"')+
     number('maxRuns','Max runs or groups','min="1" max="1000"')+option('showLegend','Run legend',[[true,'Show'],[false,'Hide']])+option('showRaw','Raw values',[[true,'Show'],[false,'Hide']])+
     ['xLabel','yLabel'].map(key=>`<label>${key==='xLabel'?'X':'Y'} axis label<input name="${key}" maxlength="160" value="${e(settings[key] || '')}" placeholder="Automatic"></label>`).join('');
 }
