@@ -79,12 +79,18 @@ try{
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('backprop.exploration.v1')));
   assert.equal(new Map(saved.panelSettings).get(JSON.stringify(['demo-user/smoothing-demo','train/loss'])).smoothing,.75);
   const smoothed = await line.getAttribute('d');
-  await summary.click();
+  const valueBounds = await disclosure.locator('output').boundingBox();
+  const valueCenter = {x:valueBounds.x+valueBounds.width/2,y:valueBounds.y+valueBounds.height/2};
+  await page.mouse.click(valueCenter.x,valueCenter.y);
   assert.equal(await disclosure.evaluate(node=>node.open),false);
   await slider.waitFor({state:'hidden'});
   assert.equal(await disclosure.locator('output').textContent(),'0.75');
   assert.equal(await line.getAttribute('d'),smoothed,'collapse retains the smoothing value');
+  await page.mouse.click(valueCenter.x,valueCenter.y);
+  assert.equal(await disclosure.evaluate(node=>node.open),true,'the displayed value also opens the disclosure');
   await summary.press('Space');
+  await slider.waitFor({state:'hidden'});
+  await summary.press('Enter');
   await slider.waitFor();
 
   // Native dragging updates mid-gesture without replacing the captured control.
@@ -212,6 +218,21 @@ try{
   await summary.click();
   await slider.press('ArrowRight');
 
+  for (const width of [701,740,800,1101,390]) {
+    await page.setViewportSize({width,height:900});
+    await card.scrollIntoViewIfNeeded();
+    await disclosure.evaluate(node=>Promise.all(node.getAnimations().map(animation=>animation.finished)));
+    const track = await slider.boundingBox(), label = await slider.locator('..').boundingBox();
+    assert(track.width>=45 && track.x>=label.x && track.x+track.width<=label.x+label.width+.5,'the whole slider remains visible in narrow panels');
+    const hitTrack = await slider.evaluate(node=>{
+      const bounds=node.getBoundingClientRect();
+      return document.elementFromPoint(bounds.x+bounds.width/2,bounds.y+bounds.height/2)===node;
+    });
+    assert(hitTrack,'the visible track receives pointer input');
+    await page.mouse.click(track.x+track.width/2,track.y+track.height/2);
+    assert(Number(await slider.inputValue())>0 && Number(await slider.inputValue())<1,'pointer input changes smoothing');
+  }
+  await slider.press('End');
   await page.setViewportSize({width:390,height:844});
   await slider.scrollIntoViewIfNeeded();
   const mobile=await slider.boundingBox(),panel=await card.boundingBox();

@@ -1739,8 +1739,8 @@
     },
     {
       "path": "tests/browser_chart_smoothing_qa.mjs",
-      "bytes": 17841,
-      "sha256": "aae1a5df0b651bf07f3bfa5d78ef6873ec37d1f43eff5385fcfab1e8b4002b1e"
+      "bytes": 19274,
+      "sha256": "90510ae9617ae0475b1b8ae4d631bc334c58bfca7637639a4260f3906daa672f"
     },
     {
       "path": "tests/browser_chart_tooltip_qa.mjs",
@@ -4309,8 +4309,8 @@
     },
     {
       "path": "web/workspace.css",
-      "bytes": 67311,
-      "sha256": "6d277a3ad9d426aafe5d43fb05bbb8963be273e8031cf12a699a5a06fb7fcaa4"
+      "bytes": 67376,
+      "sha256": "af4af03993f79fa3fbbaff57ed64b5dc405cbf836ca5823d1177c1bb09472312"
     },
     {
       "path": "web/workspace.mjs",
