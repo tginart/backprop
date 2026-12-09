@@ -1,18 +1,22 @@
-"""Publish fresh or existing artifact outputs through ordinary run journals.
-
-Architecture: validate publication options -> prepare the artifact -> validate
-the visible collection -> append immutable files and descriptive edits. A fresh
-draft becomes one snapshot; incremental drafts first inherit a visible base. Distributed assembly
-is still the separate upsert/finish path. Main callers: Run.log_artifact/model.
+"""Purpose: Publish fresh or existing artifact outputs through run journals.
+Input: Artifact objects or paths, and publication options.
+Output: Immutable files, manifests, and descriptive edits in the run journal.
+Note: Incremental drafts inherit a visible base. Distributed artifacts use the separate upsert and finish path.
 """
+from __future__ import annotations
+
 import copy
 import json
 import uuid
 import os
 import re
+from typing import TYPE_CHECKING
 
 from .artifacts import Artifact, _validate_metadata
 from .artifact_updates import logging_aliases, validate_aliases
+
+if TYPE_CHECKING:
+    from .run import Run
 
 
 def publication_tags(tags):
@@ -54,27 +58,35 @@ def prepare(run, artifact_or_path, name, type):
     return artifact
 
 
-def validate_output(artifact, run):
-    """Apply collection and ownership checks to every publication entry point.
-
-    Main callers: log_artifact and distributed contribution. Offline calls defer
-    service checks; committed cross-project/entity moves reject online.
+def validate_output(artifact: Artifact, run: Run, *, unique_name: bool = False) -> None:
+    """Purpose: Check the destination collection and artifact ownership.
+    Input: An artifact, a run, and whether the SDK created a unique name.
+    Output: A ValueError for a collection-type or owner conflict.
+    Note: Offline calls defer service checks. Only SDK UUID names skip the collection check.
     """
     if not run._settings._offline:
-        from .artifact_publication import validate_collection_type
-        validate_collection_type(artifact, run, preserve_owner=False)
+        if not unique_name:
+            from .artifact_publication import validate_collection_type
+            validate_collection_type(artifact, run, preserve_owner=False)
         if artifact.state == 'COMMITTED' and artifact.entity and run.entity and artifact.entity != run.entity:
             raise ValueError(f"Artifact {artifact.name} is owned by entity '{artifact.entity}'; it can't be moved to '{run.entity}'")
         if artifact.state == 'COMMITTED' and artifact.project and run.project and artifact.project != run.project:
             raise ValueError(f"Artifact {artifact.name} exists in project '{artifact.project}'; it can't be moved to '{run.project}'")
 
 
-def log_artifact(run, artifact_or_path, name=None, type=None, aliases=None, tags=None):
-    """Queue a complete immutable output; logging itself does not await upload.
-
-    Main callers: logging Run.log_artifact and Run.log_model. Aliases/tags reject
-    before filesystem work. Incremental=True inherits the visible previous version before publication;
-    explicit upsert/finish calls separately collect distributed contributions.
+def log_artifact(
+    run: Run, artifact_or_path: Artifact | str | os.PathLike,
+    name=None, type=None, aliases=None, tags=None,
+    *, unique_name: bool = False,
+) -> Artifact:
+    """Purpose: Queue a complete immutable artifact without a wait for upload.
+    Input: A run, an artifact or path, and publication options.
+    Output: The queued artifact after all validation succeeds.
+    Method:
+        1. Validate aliases and tags before file access.
+        2. Check the collection and owner before publication.
+        3. Inherit the base of an incremental artifact, then append the output.
+    Note: Only SDK UUID names can bypass the collection-type check.
     """
     aliases = None if aliases is None else validate_aliases(aliases)
     tags = publication_tags(tags)
@@ -82,12 +94,13 @@ def log_artifact(run, artifact_or_path, name=None, type=None, aliases=None, tags
     aliases = logging_aliases(aliases)
     artifact.metadata = _validate_metadata({**artifact.metadata})
     artifact.distributed_id = None
-    validate_output(artifact, run)
-    if artifact._logged:
-        return relog(run, artifact, aliases, tags)
-    from .artifact_incremental_logging import inherit_visible_base
-    inherit_visible_base(artifact, run)
-    return artifact._log_to_run(run, aliases=aliases, tags=tags)
+    with run._lock:
+        validate_output(artifact, run, unique_name=unique_name)
+        if artifact._logged:
+            return relog(run, artifact, aliases, tags)
+        from .artifact_incremental_logging import inherit_visible_base
+        inherit_visible_base(artifact, run)
+        return artifact._log_to_run(run, aliases=aliases, tags=tags)
 
 
 def relog(run, artifact, aliases, tags):

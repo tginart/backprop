@@ -689,8 +689,8 @@
     },
     {
       "path": "sdk/backprop/artifact_handoff.py",
-      "bytes": 5278,
-      "sha256": "422d4892b87854fd26c2094d31aa0ca46db91e0887e5dd120b8d7c41a4cd47e2"
+      "bytes": 5863,
+      "sha256": "2416c06d1cad7675ad2f1d6f465a6e7b8cfa752bb661bf1a96e2fb216393b3dd"
     },
     {
       "path": "sdk/backprop/artifact_identity.py",
@@ -714,8 +714,8 @@
     },
     {
       "path": "sdk/backprop/artifact_logging.py",
-      "bytes": 9068,
-      "sha256": "59254246a4c222e89083bca545d6d9019d1746d34cd13b795e8ae82a73f17136"
+      "bytes": 9555,
+      "sha256": "3d43cb8328b6f903d48207edec1484a9f6fd02fac6a03cbcd1fd14214a604468"
     },
     {
       "path": "sdk/backprop/artifact_operations.py",
@@ -729,8 +729,8 @@
     },
     {
       "path": "sdk/backprop/artifact_publication.py",
-      "bytes": 1512,
-      "sha256": "4189b8d5bae056d58baa44e4b7d42327912a817889f27e3bcfd725ebaed34d05"
+      "bytes": 3216,
+      "sha256": "b9ca50bdcf4d72aab07341cc7a82a45a85238b451816f4d4dec847f445e643e0"
     },
     {
       "path": "sdk/backprop/artifact_references.py",
@@ -1369,8 +1369,8 @@
     },
     {
       "path": "sdk/backprop/run.py",
-      "bytes": 61763,
-      "sha256": "2d86d489c613ee568b634b70c9147c6855f148f04ef2f1c80ad511fe07e2fd2f"
+      "bytes": 62643,
+      "sha256": "3ca51a844802ce9c3be150fe1f2a04b7221f70ee5e3a46a6a6809f4001d0ea11"
     },
     {
       "path": "sdk/backprop/run_calls.py",
@@ -1539,8 +1539,8 @@
     },
     {
       "path": "sdk/backprop/trajectories.py",
-      "bytes": 11947,
-      "sha256": "7d0b4fdafe53c0314b2b1d2abb51bd9342eca2bd68ff115713d9bca2bc3e1629"
+      "bytes": 12091,
+      "sha256": "14e2e453abd9deeaafbb0876321044305b913a813e0faaa7b33abc134ce97429"
     },
     {
       "path": "sdk/backprop/transport.py",
@@ -2649,8 +2649,8 @@
     },
     {
       "path": "tests/test_bucket_backend.py",
-      "bytes": 25354,
-      "sha256": "adbfa04dd47c43cb14e7c6b65fc9fda10458945effc783b3e768b097603095ce"
+      "bytes": 41295,
+      "sha256": "f673383ac6a301d0e9764cc7ec61cc512aaa8f1c9a560c4d1b6ebdf84b6e6821"
     },
     {
       "path": "tests/test_capture_diagnostics.py",

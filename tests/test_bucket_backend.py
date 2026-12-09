@@ -387,6 +387,283 @@ class StoreTests(BucketTestCase):
         self.assertEqual(cache_directory("gs://a-b/x"), cache_directory("gs://a-b/x/"))
 
 
+class ArtifactPublicationTests(BucketTestCase):
+    """Purpose: Check artifact validation costs against a real bucket store.
+    Input: Run journals, ATIF files, and a temporary file:// bucket.
+    Output: Read-count bounds and collection-type validation assertions.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.store = BucketStore({"backend": "bucket", "uri": self.uri})
+        self.stack.enter_context(patch.dict(os.environ, {"BACKPROP_DIR": str(self.root)}))
+
+    def run_handle(
+        self, *, entity: str = "team", project: str = "project",
+        identity: str | None = None, resume: str | None = None,
+        offline: bool = False,
+    ) -> backprop.Run:
+        run = backprop.init(
+            entity=entity, project=project, id=identity, resume=resume,
+            mode="offline" if offline else "online", dir=str(self.root),
+            _sink=None if offline else self.store,
+            _deployment={} if offline else self.store.config,
+            settings={"silent": True, "console": "off", "disable_git": True,
+                      "x_disable_stats": True, "flush_interval": 600,
+                      "heartbeat_seconds": 600},
+        )
+        self.addCleanup(run.finish)
+        return run
+
+    def test_trajectory_import_never_reads_project_events(self) -> None:
+        """Purpose: Check the UUID fast path and ATIF validation together.
+        Input: Valid, invalid, and duplicate rollout imports.
+        Output: Durable valid outputs with no event reads.
+        """
+        from backprop.transport import read_journal
+
+        run = self.run_handle()
+        document = {"schema_version": "ATIF-v1.8",
+                    "agent": {"name": "demo", "version": "1"},
+                    "steps": [{"step_id": 1, "source": "agent", "message": "ok"}]}
+        path = self.root / "source.json"
+        original = json.dumps(document).encode()
+        path.write_bytes(original)
+        with patch.object(self.store, "read_events", wraps=self.store.read_events) as read:
+            artifacts = [run.log_trajectory(path, rollout_id=f"rollout-{index}")
+                         for index in range(25)]
+            with self.assertRaisesRegex(ValueError, "rollout_id.*already exists"):
+                run.log_trajectory(path, rollout_id="rollout-0")
+            path.write_text(json.dumps({**document, "schema_version": "ATIF-v9"}))
+            with self.assertRaisesRegex(ValueError, "schema_version"):
+                run.log_trajectory(path, rollout_id="retry")
+            path.write_text(json.dumps({**document, "steps": [
+                {"step_id": 2, "source": "agent", "message": "bad"}]}))
+            with self.assertRaisesRegex(ValueError, "step_id"):
+                run.log_trajectory(path, rollout_id="retry")
+            path.write_bytes(original)
+            artifacts.append(run.log_trajectory(path, rollout_id="retry"))
+            run.flush()
+            read.assert_not_called()
+        self.assertEqual(len({artifact._name for artifact in artifacts}), 26)
+        manifests = [item["payload"] for item in read_journal(run.sync_dir)
+                     if item["type"] == "artifact"]
+        self.assertEqual(len(manifests), 26)
+        self.assertTrue(all(item["files"][0]["trajectory_step_count"] == 1
+                            for item in manifests))
+
+    def test_collection_types_need_one_project_read_per_run(self) -> None:
+        """Purpose: Bound remote reads for distinct names and repeated versions.
+        Input: A remote collection and new local collections.
+        Output: One project read and errors for type conflicts.
+        """
+        from backprop.transport import read_journal
+
+        producer = self.run_handle()
+        producer.log_artifact(backprop.Artifact("existing", "dataset"))
+        producer.finish()
+        run = self.run_handle()
+        with patch.object(self.store, "read_events", wraps=self.store.read_events) as read:
+            before = len(read_journal(run.sync_dir))
+            with self.assertRaisesRegex(ValueError, "already exists with type 'dataset'"):
+                run.log_artifact(backprop.Artifact("existing", "model"))
+            self.assertEqual(len(read_journal(run.sync_dir)), before)
+            run.log_artifact(backprop.Artifact("existing", "dataset"))
+            for index in range(10):
+                name = f"fresh-{index}"
+                run.log_artifact(backprop.Artifact(name, "dataset"))
+                run.log_artifact(backprop.Artifact(name, "dataset"))
+            run.flush()
+            with self.assertRaisesRegex(ValueError, "already exists with type 'dataset'"):
+                run.log_artifact(backprop.Artifact("fresh-0", "model"))
+            read.assert_called_once_with(entity="team", project="project")
+
+    def test_collection_snapshot_includes_prior_local_outputs(self) -> None:
+        """Purpose: Check UUID outputs before and after the first snapshot.
+        Input: Two local trajectory artifacts.
+        Output: Type conflict errors without another remote read.
+        """
+        run = self.run_handle()
+        path = self.root / "source.json"
+        path.write_text(json.dumps({"schema_version": "ATIF-v1.8",
+                                   "agent": {"name": "demo", "version": "1"},
+                                   "steps": [{"step_id": 1, "source": "agent",
+                                              "message": "ok"}]}))
+        with patch.object(self.store, "read_events", wraps=self.store.read_events) as read:
+            trajectory = run.log_trajectory(path)
+            with self.assertRaisesRegex(ValueError, "already exists with type 'trajectory'"):
+                run.log_artifact(backprop.Artifact(trajectory._name, "model"))
+            run.log_artifact(backprop.Artifact("warm-cache", "dataset"))
+            later = run.log_trajectory(path)
+            with self.assertRaisesRegex(ValueError, "already exists with type 'trajectory'"):
+                run.log_artifact(backprop.Artifact(later._name, "model"))
+            read.assert_called_once_with(entity="team", project="project")
+
+    def test_failed_publication_does_not_reserve_a_collection_type(self) -> None:
+        run = self.run_handle()
+        with patch.object(run._journal, "append", side_effect=OSError("journal unavailable")):
+            with self.assertRaisesRegex(OSError, "journal unavailable"):
+                run.log_artifact(backprop.Artifact("retry", "dataset"))
+        run.log_artifact(backprop.Artifact("retry", "model"))
+        with self.assertRaisesRegex(ValueError, "already exists with type 'model'"):
+            run.log_artifact(backprop.Artifact("retry", "dataset"))
+
+    def test_collection_snapshots_keep_owner_and_destination_separate(self) -> None:
+        """Purpose: Keep type checks within the selected namespace.
+        Input: One collection name with different source and destination types.
+        Output: One read per namespace and the correct conflict error.
+        """
+        from backprop.artifact_publication import validate_collection_type
+
+        producer = self.run_handle(entity="owner", project="source")
+        source = producer.log_artifact(backprop.Artifact("shared", "dataset"))
+        producer.finish()
+        run = self.run_handle()
+        with patch.object(self.store, "read_events", wraps=self.store.read_events) as read:
+            run.log_artifact(backprop.Artifact("shared", "model"))
+            validate_collection_type(source, run)
+            with self.assertRaisesRegex(ValueError, "already exists with type 'model'"):
+                validate_collection_type(source, run, preserve_owner=False)
+            validate_collection_type(source, run)
+            self.assertEqual(read.call_count, 2)
+            self.assertEqual(read.call_args_list[0].kwargs,
+                             {"entity": "team", "project": "project"})
+            self.assertEqual(read.call_args_list[1].kwargs,
+                             {"entity": "owner", "project": "source"})
+
+    def test_explicit_trajectory_artifacts_still_check_collection_type(self) -> None:
+        run = self.run_handle()
+        name = "trajectory-" + uuid.uuid4().hex
+        run.log_artifact(backprop.Artifact(name, "dataset"))
+        with self.assertRaisesRegex(ValueError, "already exists with type 'dataset'"):
+            run.log_artifact(backprop.Artifact(name, "trajectory"))
+
+    def test_collection_snapshot_tracks_embedded_table_artifacts(self) -> None:
+        """Purpose: Include value-owned artifacts in collection checks.
+        Input: Table outputs before and after the first snapshot.
+        Output: Type conflict errors with one project read.
+        """
+        from backprop.transport import read_journal
+
+        run = self.run_handle()
+        with patch.object(self.store, "read_events", wraps=self.store.read_events) as read:
+            for key in ("before", "after"):
+                run.log({key: backprop.Table(columns=["value"], data=[[1]])})
+                manifest = next(item["payload"]["artifacts"][0]
+                                for item in reversed(read_journal(run.sync_dir))
+                                if item["type"] == "history")
+                with self.assertRaisesRegex(ValueError, "already exists with type 'run_table'"):
+                    run.log_artifact(backprop.Artifact(manifest["name"], "model"))
+            read.assert_called_once_with(entity="team", project="project")
+
+    def test_resumed_collection_snapshot_projects_remote_edits(self) -> None:
+        """Purpose: Apply collection edits to local and remote manifests together.
+        Input: A resumed run after a collection name or type edit.
+        Output: Valid outputs succeed without old name or type conflicts.
+        """
+        for field in ("name", "type"):
+            with self.subTest(field=field):
+                name = f"collection-{field}"
+                producer = self.run_handle(identity=f"writer-{field}")
+                producer.log_artifact(backprop.Artifact(name, "dataset"))
+                producer.finish()
+                api = backprop.Api._from_store(self.store, entity="team", project="project")
+                collection = api.artifact_collection("dataset", name)
+                setattr(collection, field, "renamed" if field == "name" else "model")
+                collection.save()
+                run = self.run_handle(identity=producer.id, resume="allow")
+                with patch.object(self.store, "read_events", wraps=self.store.read_events) as read:
+                    run.log_artifact(backprop.Artifact(name, "model"))
+                    occupied_name = "renamed" if field == "name" else name
+                    wrong_type = "model" if field == "name" else "dataset"
+                    with self.assertRaisesRegex(ValueError, "already exists with type"):
+                        run.log_artifact(backprop.Artifact(occupied_name, wrong_type))
+                    read.assert_called_once_with(entity="team", project="project")
+                run.finish()
+
+    def test_relogged_collection_snapshot_keeps_remote_edits(self) -> None:
+        """Purpose: Preserve projected collection edits after an output relationship.
+        Input: Existing artifacts whose collections have a new name or type.
+        Output: Valid new versions succeed, and genuine conflicts still fail.
+        """
+        for field in ("name", "type"):
+            with self.subTest(field=field):
+                name = f"relogged-{field}"
+                producer = self.run_handle()
+                producer.log_artifact(backprop.Artifact(name, "dataset"))
+                producer.finish()
+                api = backprop.Api._from_store(self.store, entity="team", project="project")
+                collection = api.artifact_collection("dataset", name)
+                setattr(collection, field, "renamed" if field == "name" else "model")
+                collection.save()
+                existing = api.artifact(f"{collection.name}:latest")
+                with self.run_handle() as run:
+                    with patch.object(self.store, "read_events", wraps=self.store.read_events) as read:
+                        for _ in range(2):
+                            run.log_artifact(existing)
+                            run.log_artifact(backprop.Artifact(name, "model"))
+                        occupied_name = "renamed" if field == "name" else name
+                        wrong_type = "model" if field == "name" else "dataset"
+                        with self.assertRaisesRegex(ValueError, "already exists with type"):
+                            run.log_artifact(backprop.Artifact(occupied_name, wrong_type))
+                        # One type snapshot, plus one source-manifest read per relog.
+                        self.assertEqual(read.call_count, 3, read.call_args_list)
+
+    def test_offline_handoff_refreshes_the_source_collection_snapshot(self) -> None:
+        """Purpose: Include input manifests published through a transfer journal.
+        Input: Same-namespace and cross-namespace offline artifact transfers.
+        Output: The next source check rejects a type conflict with one refresh.
+        """
+        for project in ("project", "consumer"):
+            with self.subTest(project=project):
+                source = self.run_handle(offline=True)
+                artifact = source.log_artifact(backprop.Artifact(f"handoff-{project}", "dataset"))
+                source.finish()
+                other_source = self.run_handle(offline=True)
+                conflicting = other_source.log_artifact(backprop.Artifact(artifact._name, "model"))
+                other_source.finish()
+                run = self.run_handle(project=project)
+                run.use_artifact(artifact)
+                with patch.object(self.store, "read_events", wraps=self.store.read_events) as read:
+                    wrong = backprop.Artifact(artifact._name, "model")
+                    if project == "project":
+                        with self.assertRaisesRegex(ValueError, "already exists with type 'dataset'"):
+                            run.log_artifact(wrong)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "already exists with type 'dataset'"):
+                            run.use_artifact(conflicting)
+                        run.log_artifact(wrong)
+                    run.log_artifact(backprop.Artifact("fresh", "model"))
+                    self.assertEqual(read.call_count, 1 if project == "project" else 2,
+                                     read.call_args_list)
+                run.finish()
+
+    def test_failed_handoff_cannot_leave_a_stale_collection_snapshot(self) -> None:
+        """Purpose: Refresh collection types after an ambiguous transfer failure.
+        Input: A bucket upload that succeeds but loses its acknowledgement.
+        Output: A conflict error before transfer retry, with no repeated reads.
+        """
+        source = self.run_handle(offline=True)
+        artifact = source.log_artifact(backprop.Artifact("handoff-retry", "dataset"))
+        source.finish()
+        run = self.run_handle()
+        publish = self.store.publish
+
+        def lose_acknowledgement(events: list[dict]) -> None:
+            publish(events)
+            raise OSError("lost acknowledgement")
+
+        with patch.object(self.store, "publish", side_effect=lose_acknowledgement):
+            with self.assertRaisesRegex(backprop.Error, "lost acknowledgement"):
+                run.use_artifact(artifact)
+        with patch.object(self.store, "read_events", wraps=self.store.read_events) as read:
+            with self.assertRaisesRegex(ValueError, "already exists with type 'dataset'"):
+                run.log_artifact(backprop.Artifact(artifact._name, "model"))
+            run.log_artifact(backprop.Artifact("fresh", "model"))
+            read.assert_called_once_with(entity="team", project="project")
+        run.use_artifact(artifact)
+
+
 class ServerTests(BucketTestCase):
     """
     Purpose: Verify the dashboard HTTP contract over a bucket mirror.

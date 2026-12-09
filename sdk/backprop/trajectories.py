@@ -43,13 +43,16 @@ def import_trajectory(run: Run, path: str | Path, metadata: dict) -> Artifact:
     Input: A run, JSON file, and rollout metadata.
     Output: The queued artifact. Its immutable snapshot supplies the viewer.
     """
+    from .artifact_logging import log_artifact
+
     index = RolloutMetadata(**metadata)
     artifact = Artifact(f"trajectory-{uuid4().hex}", type="trajectory",
                         metadata={"trajectory": index.model_dump(exclude_none=True)})
     artifact.add_file(path, name="trajectory.json")
     with run._lock:
         _check_identity(run, index.rollout_id)
-        result = run.log_artifact(artifact)
+        # The name is a fresh UUID, so it needs no remote collection lookup.
+        result = log_artifact(run, artifact, unique_name=True)
         run._rollout_ids.add(index.rollout_id)
         return result
 

@@ -161,6 +161,10 @@ class Run(MissionControl):
         if any(c in self.entity for c in "/\\"):
             raise UsageError("Entity cannot contain path separators")
         self._rollout_ids: set[str] = set()
+        self._artifact_collection_types: dict[
+            tuple[str, str], dict[str, set[str]]
+        ] = {}
+        self._artifact_collection_members: dict[tuple[str, str], set[str]] = {}
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._wake = threading.Event()
@@ -692,6 +696,16 @@ class Run(MissionControl):
                                   "timestamp": self._last_event_time.isoformat(),
                                   "run_id": self.id, "project": self.project, "entity": self.entity,
                                   "type": kind, "payload": payload})
+            collections = self._artifact_collection_types.get((self.entity, self.project))
+            if collections is not None:
+                members = self._artifact_collection_members[(self.entity, self.project)]
+                manifests = [payload] if kind == "artifact" else payload.get("artifacts", [])
+                for manifest in manifests:
+                    # A repeated ID retains its projected collection name and type.
+                    if manifest["artifact_id"] in members:
+                        continue
+                    members.add(manifest["artifact_id"])
+                    collections.setdefault(manifest["name"], set()).add(manifest["artifact_type"])
             if self._debug is not None:
                 self._debug.internal(f"Appended {kind}; journal events={self._journal.count}")
 
