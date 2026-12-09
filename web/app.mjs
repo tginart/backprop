@@ -26,7 +26,7 @@ import {ARTIFACT_LINK_KEYS,artifactCollections,renderProjectOverview,renderProje
 import {renderRunComparer} from './run-comparer.mjs';
 import {chartDefaultsFields,readChartDefaults} from './chart-defaults.mjs';
 import { COLORS, normalizeEvents, metricKeys, seriesFor, tableAtStep, formatNumber as f, escapeHtml as e, finite, flatten, csv, projectKey, isRich, loggedValues, valueAtKey, definitionFor } from './model.mjs';
-import { smoothSeries } from './smoothing.mjs';
+import { smoothSeries, formatSmoothing, smoothingFromSlider, smoothingToSlider } from './smoothing.mjs';
 import {splitRunWriters,effectiveAxis,groupedRunSeries,visibleChartRuns} from './chart-series.mjs';
 import { chartSpec, renderChart, bindChart } from './charts.mjs';
 import { analysisFields, runField, selectAnalysisRuns, groupRuns, aggregateSeries } from './run-analysis.mjs';
@@ -680,10 +680,26 @@ function renderMetricCard(metric, runs, expanded = false) {
   const total = series.reduce((sum, s) => sum + s.points.length, 0);
   const pinned = state.pinnedPanels.has(panelKey(state.project, metric)), custom = Object.keys(state.panelSettings.get(panelKey(state.project, metric)) || {}).length > 0;
   const label = options.title === metric && metric.includes('/') ? `<span class="prefix">${e(metric.split('/').slice(0, -1).join('/'))}/</span>${e(metric.split('/').at(-1))}` : e(options.title);
-  const smoothing = ['line','area'].includes(options.kind) ? `<div class="chart-smoothing"><label><span>Smoothing</span><input type="range" data-panel-smoothing="${e(metric)}" aria-label="Smoothing for ${e(options.title)}" aria-valuetext="${options.smoothing ? options.smoothing.toFixed(2) : 'Off'}" min="0" max="0.98" step="0.01" value="${options.smoothing}" ${spec ? '' : 'disabled'}><output>${options.smoothing.toFixed(2)}</output></label></div>` : '';
+  const smoothing = ['line','area'].includes(options.kind)
+    ? _renderSmoothingControl(metric, options, {expanded, disabled:!spec}) : '';
   const legend = options.showLegend ? `<div class="panel-legend">${all.map(s => `<button class="legend-row ${series.includes(s) ? '' : 'muted-series'}" data-legend-metric="${e(metric)}" data-series="${e(s.key)}" aria-pressed="${series.includes(s)}" title="Toggle ${e(s.name)}"><span class="dot" style="background:${s.color}"></span><span class="legend-name">${e(s.name)}</span><span class="legend-value">${f(s.points.at(-1)?.y)}</span></button>`).join('')}</div>` : '';
-  return `<article class="chart-card arranged-panel" data-metric="${e(metric)}" style="--panel-span:${Math.min(state.columns,panelOptions(layout(),metric).span || 1)};--panel-height:${panelOptions(layout(),metric).height || 270}px"><div class="chart-header">${CUSTOM_WORKSPACES?`<button class="panel-drag" draggable="true" data-panel-drag="${e(metric)}" aria-label="Drag ${e(metric)} panel" title="Drag panel">⠿</button>`:''}<h3 class="chart-title" title="${e(options.title)}">${label}</h3><div class="chart-actions">${CUSTOM_WORKSPACES?`<button class="icon-btn ${custom ? 'active' : ''}" data-edit-panel="${e(metric)}" title="Edit panel" aria-label="Edit ${e(metric)} panel">${icon('settings')}</button>`:''}${state.zoom.has(metric) ? `<button class="icon-btn" data-reset-chart="${e(metric)}" title="Reset zoom" aria-label="Reset zoom">${icon('reset')}</button>` : ''}${expanded ? '' : `<button class="icon-btn" data-expand="${e(metric)}" title="Expand chart" aria-label="Expand ${e(metric)}">${icon('expand')}</button>`}<button class="icon-btn" data-panel-menu="${e(metric)}" aria-label="Actions for ${e(panelTitle(metric))} panel" aria-haspopup="menu">⋯</button></div></div><div class="chart-subtitle">${series.length} ${options.groupBy ? 'group' : options.sharedWriters ? 'writer stream' : 'run'}${series.length !== 1 ? 's' : ''}${options.secondMetric ? ' / metric pairs' : ''} · ${f(total)} points${options.availableRuns>options.shownRuns?` · first ${options.shownRuns} of ${options.availableRuns} matching runs`:''} ${state.zoom.has(metric) ? '<span class="zoom-note">· zoomed</span>' : ''}${options.logScale ? ' · positive values only' : ''}${options.mixedAxes?' · mixed declared axes':''}${custom ? ' · custom settings' : ''}</div>${legend}${smoothing}<div class="chart-plot" data-chart="${id}">${error?`<div class="chart-empty" role="status">${e(error)}</div>`:renderChart(spec, id)}</div><div class="chart-footer"><span>${e(options.xLabel)}</span><span>Hover or use arrow keys to inspect</span>${expanded || !CUSTOM_WORKSPACES ? "" : `<button class="panel-resizer" data-panel-resize="${e(metric)}" aria-label="Resize ${e(metric)} panel" title="Drag to resize; arrow keys resize">◢</button>`}</div></article>`;
+  return `<article class="chart-card arranged-panel" data-metric="${e(metric)}" style="--panel-span:${Math.min(state.columns,panelOptions(layout(),metric).span || 1)};--panel-height:${panelOptions(layout(),metric).height || 270}px"><div class="chart-header">${CUSTOM_WORKSPACES?`<button class="panel-drag" draggable="true" data-panel-drag="${e(metric)}" aria-label="Drag ${e(metric)} panel" title="Drag panel">⠿</button>`:''}<h3 class="chart-title" title="${e(options.title)}">${label}</h3><div class="chart-actions">${CUSTOM_WORKSPACES?`<button class="icon-btn ${custom ? 'active' : ''}" data-edit-panel="${e(metric)}" title="Edit panel" aria-label="Edit ${e(metric)} panel">${icon('settings')}</button>`:''}${state.zoom.has(metric) ? `<button class="icon-btn" data-reset-chart="${e(metric)}" title="Reset zoom" aria-label="Reset zoom">${icon('reset')}</button>` : ''}${expanded ? '' : `<button class="icon-btn" data-expand="${e(metric)}" title="Expand chart" aria-label="Expand ${e(metric)}">${icon('expand')}</button>`}<button class="icon-btn" data-panel-menu="${e(metric)}" aria-label="Actions for ${e(panelTitle(metric))} panel" aria-haspopup="menu">⋯</button></div></div><div class="chart-subtitle">${series.length} ${options.groupBy ? 'group' : options.sharedWriters ? 'writer stream' : 'run'}${series.length !== 1 ? 's' : ''}${options.secondMetric ? ' / metric pairs' : ''} · ${f(total)} points${options.availableRuns>options.shownRuns?` · first ${options.shownRuns} of ${options.availableRuns} matching runs`:''} ${state.zoom.has(metric) ? '<span class="zoom-note">· zoomed</span>' : ''}${options.logScale ? ' · positive values only' : ''}${options.mixedAxes?' · mixed declared axes':''}${custom ? ' · custom settings' : ''}</div>${legend}${expanded ? smoothing : ''}<div class="chart-plot" data-chart="${id}">${error?`<div class="chart-empty" role="status">${e(error)}</div>`:renderChart(spec, id)}</div><div class="chart-footer"><span class="chart-axis-label" title="${e(options.xLabel)}">${e(options.xLabel)}</span>${expanded || !smoothing ? '<span>Hover or use arrow keys to inspect</span>' : smoothing}${expanded || !CUSTOM_WORKSPACES ? "" : `<button class="panel-resizer" data-panel-resize="${e(metric)}" aria-label="Resize ${e(metric)} panel" title="Drag to resize; arrow keys resize">◢</button>`}</div></article>`;
 }
+/**
+ * Purpose: Show a compact disclosure or a full slider for the chart size.
+ * Input: The metric, chart options, and control display options.
+ * Output: HTML with one slider and its current smoothing value.
+ * Note: Native details state survives a chart refresh through view-state.mjs.
+ */
+function _renderSmoothingControl(metric, options, {expanded, disabled}) {
+    const value = `<output>${formatSmoothing(options.smoothing)}</output>`;
+    const slider = `<input type="range" data-panel-smoothing="${e(metric)}" aria-label="Smoothing for ${e(options.title)}" aria-valuetext="${options.smoothing ? formatSmoothing(options.smoothing) : 'Off'}" min="0" max="1" step="0.01" value="${smoothingToSlider(options.smoothing)}" ${disabled ? 'disabled' : ''}>`;
+    if (expanded) {
+        return `<div class="chart-smoothing chart-smoothing--expanded"><label><span>Smoothing</span>${slider}${value}</label></div>`;
+    }
+    return `<details class="chart-smoothing chart-smoothing--compact" data-view-key="smoothing"><summary title="Show or hide smoothing"><span>Smoothing</span>${value}</summary><label>${slider}</label></details>`;
+}
+
 function axisName(axis = state.xAxis) { return ({ _step: 'Step', _runtime: 'Relative time (s)', _timestamp: 'Wall time', defined: 'Defined step' })[axis] || axis; }
 /**
  * Purpose: Attach chart controls and fit each expanded plot to its viewport.
@@ -728,7 +744,7 @@ function _fitExpandedChart(element, entry) {
  * in sync, zoom is retained, and the existing browser preferences save on change.
  */
 function updatePanelSmoothing(target) {
-  const metric = target.dataset.panelSmoothing, smoothing = Number(target.value);
+  const metric = target.dataset.panelSmoothing, smoothing = smoothingFromSlider(Number(target.value));
   if (!finite(smoothing) || smoothing < 0 || smoothing >= 1) return;
   const key = panelKey(state.project,metric), settings = state.panelSettings.get(key) || {};
   if (settings.smoothing === smoothing) return;
@@ -743,9 +759,9 @@ function updatePanelSmoothing(target) {
     plot.innerHTML = renderChart(spec,plot.dataset.chart);
     bindCharts(card);
     const control = card.querySelector('[data-panel-smoothing]');
-    control.value = smoothing;
-    control.setAttribute('aria-valuetext',smoothing ? smoothing.toFixed(2) : 'Off');
-    control.closest('label').querySelector('output').textContent = smoothing.toFixed(2);
+    control.value = smoothingToSlider(smoothing);
+    control.setAttribute('aria-valuetext',smoothing ? formatSmoothing(smoothing) : 'Off');
+    control.closest('.chart-smoothing').querySelector('output').textContent = formatSmoothing(smoothing);
     for (const row of card.querySelectorAll('[data-series]')) {
       const line = all.find(series=>series.key===row.dataset.series);
       if (line) row.querySelector('.legend-value').textContent = f(line.points.at(-1)?.y);

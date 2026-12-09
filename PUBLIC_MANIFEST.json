@@ -1739,8 +1739,8 @@
     },
     {
       "path": "tests/browser_chart_smoothing_qa.mjs",
-      "bytes": 13859,
-      "sha256": "f1e10bf28492ecd2547822abc5562f270ae3b91b12e159c95d071aa755437acf"
+      "bytes": 17464,
+      "sha256": "2b86e687e445fb3fe5355e4049a9f0aad1d7a692755d8871ce4fd78587b7db00"
     },
     {
       "path": "tests/browser_chart_tooltip_qa.mjs",
@@ -2854,8 +2854,8 @@
     },
     {
       "path": "tests/test_frontend_panel_editor.mjs",
-      "bytes": 7910,
-      "sha256": "a371df708894cb44c32017a7b2f26197f3a964ecf8b6b08637986211f9275545"
+      "bytes": 9010,
+      "sha256": "50ecb6d9e1f1d7e4a787313ac6036e3611b05511c31865393cb2ffe0c471fc13"
     },
     {
       "path": "tests/test_frontend_partitions.mjs",
@@ -3879,8 +3879,8 @@
     },
     {
       "path": "web/app.mjs",
-      "bytes": 168732,
-      "sha256": "2d1758f4868f9458611d6f1f64a602f8a4e45e5c1ec134326b43e3cde79e181d"
+      "bytes": 169782,
+      "sha256": "1f5bea592962b806635c66769300251043a93de63ca83d77f4c89080af33134b"
     },
     {
       "path": "web/artifact-collections.mjs",
@@ -3944,8 +3944,8 @@
     },
     {
       "path": "web/chart-defaults.mjs",
-      "bytes": 2728,
-      "sha256": "56f7da9eb5790e41a9bf904fe33b5a9babc9fa9b1c416c7f5a6cdb2746dfee0b"
+      "bytes": 2729,
+      "sha256": "8ebe9a7b835803cfc7c45f6f0bd5e695fc0ec8ae28f57826d8c419dfc60d482f"
     },
     {
       "path": "web/chart-series.mjs",
@@ -4079,8 +4079,8 @@
     },
     {
       "path": "web/panel-editor.mjs",
-      "bytes": 11436,
-      "sha256": "0b0764c69a1ea2a19690bb793f6c7cacfd730908f165dbd865525f522444f82c"
+      "bytes": 11824,
+      "sha256": "4fed92dd1f19579b889aa6b6ff4fda964fdbdc1b289ee8c7191141ac41a1b69a"
     },
     {
       "path": "web/plotly-LICENSE.txt",
@@ -4179,8 +4179,8 @@
     },
     {
       "path": "web/smoothing.mjs",
-      "bytes": 1624,
-      "sha256": "e75a6b916a294b8f7769210574c35af2c4f47bbd6aba755ecc093a058842cd9d"
+      "bytes": 2268,
+      "sha256": "2d126cb37e353e49f88db9317b1952fa01808f0806928d5898b2288c062593f7"
     },
     {
       "path": "web/south-america_110m.json",
@@ -4309,8 +4309,8 @@
     },
     {
       "path": "web/workspace.css",
-      "bytes": 65532,
-      "sha256": "81d893177191df73919a1ce51be6e520efeaee73a11ef6dbb582af8091825eec"
+      "bytes": 66938,
+      "sha256": "278967d298d9d63b5bbc91fce05b979cc214f83a090e578cd899cd783b989d1d"
     },
     {
       "path": "web/workspace.mjs",
