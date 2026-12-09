@@ -76,7 +76,8 @@ try{
   assert.equal(new Map(saved.panelSettings).get(JSON.stringify(['demo-user/smoothing-demo','train/loss'])).smoothing,.75);
   const smoothed = await line.getAttribute('d');
   await summary.click();
-  assert.equal(await slider.isVisible(),false);
+  assert.equal(await disclosure.evaluate(node=>node.open),false);
+  await slider.waitFor({state:'hidden'});
   assert.equal(await disclosure.locator('output').textContent(),'0.75');
   assert.equal(await line.getAttribute('d'),smoothed,'collapse retains the smoothing value');
   await summary.press('Space');
@@ -215,7 +216,7 @@ try{
   await card.screenshot({path:'/tmp/backprop-smoothing-accordion-open.png'});
   const mobilePlotHeight = await card.locator('.chart-plot').evaluate(node=>node.clientHeight);
   await summary.click();
-  assert.equal(await slider.isVisible(),false);
+  await slider.waitFor({state:'hidden'});
   assert.equal(await card.locator('.chart-plot').evaluate(node=>node.clientHeight),mobilePlotHeight);
   await card.screenshot({path:'/tmp/backprop-smoothing-accordion-closed.png'});
   await page.screenshot({path:'/tmp/backprop-smoothing-mobile.png',fullPage:true});

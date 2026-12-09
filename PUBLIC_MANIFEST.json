@@ -1739,8 +1739,8 @@
     },
     {
       "path": "tests/browser_chart_smoothing_qa.mjs",
-      "bytes": 17464,
-      "sha256": "2b86e687e445fb3fe5355e4049a9f0aad1d7a692755d8871ce4fd78587b7db00"
+      "bytes": 17518,
+      "sha256": "69868871e6086bbaf274a23da19a108bba67f7e17dda5ea23ead69dc63db3e30"
     },
     {
       "path": "tests/browser_chart_tooltip_qa.mjs",
