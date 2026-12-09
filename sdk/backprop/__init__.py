@@ -28,7 +28,7 @@ from .run import Run, resolve_settings
 from .mission_control import KnobUpdate
 from .transport import BackpropError, MemorySink, load_config, native_store, sync
 
-__version__ = "0.1.9"
+__version__ = "0.1.10"
 plot_table = plot.plot_table
 run = None
 _runs = []

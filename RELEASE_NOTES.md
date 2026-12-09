@@ -1,5 +1,22 @@
 # Release notes
 
+## 0.1.10
+
+Bucket-backed artifact logging avoids repeated project-wide event scans during
+trajectory imports and ordinary artifact publication. Collection snapshots account
+for resumed runs and collection edits, and refresh after offline handoffs,
+including failed handoffs. [PR 21](https://github.com/tginart/backprop/pull/21)
+
+Scalar charts keep smoothing in a collapsible footer control. Expanded charts show
+a larger slider near the top. Linear 0.01 steps reach 0.99, followed by a final
+0.999 level. Value clicks and narrow-panel tracks work throughout the responsive
+layout. [PR 20](https://github.com/tginart/backprop/pull/20)
+
+Bucket collection snapshots last until an offline artifact transfer or a new run.
+Unrelated collection changes by other writers can remain cached during that time.
+Other backends retain fresh collection reads. The public Python API and event
+formats remain unchanged.
+
 ## 0.1.9
 
 Mission Control panes show horizontal scrollbars by default and preserve both
