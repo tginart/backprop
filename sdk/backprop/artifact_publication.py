@@ -36,7 +36,7 @@ def validate_collection_type(
 def _collection_types(
     run: Run, *, entity: str, project: str,
 ) -> dict[str, set[str]]:
-    """Purpose: Reuse a bucket namespace snapshot for the life of one run.
+    """Purpose: Reuse a bucket namespace snapshot between input transfers.
     Input: A run with its lock held, and the namespace to check.
     Output: All known types for each collection, including queued local outputs.
     Note: Other backends retain a fresh remote read for each check.
@@ -45,16 +45,19 @@ def _collection_types(
     is_bucket = getattr(run._sink, "config", {}).get("backend") == "bucket"
     if is_bucket and scope in run._artifact_collection_types:
         return run._artifact_collection_types[scope]
-    api = Api._from_store(run._sink, entity=entity, project=project, config=run._deployment)
-    records = api._artifact_events(entity, project)
     if is_bucket:
-        from .artifact_events import iter_artifact_events
+        from .artifact_updates import artifact_views
         from .transport import read_journal
 
-        # Earlier UUID outputs can precede the first collection check or a resume.
-        records.extend(event for event in iter_artifact_events(
-            read_journal(run.sync_dir, sink=run._sink))
-            if (event.get("entity", ""), event["project"]) == scope)
+        remote = run._sink.read_events(entity=entity, project=project)
+        local = read_journal(run.sync_dir, sink=run._sink)
+        # Project collection edits over both sources. Prefer local file references.
+        visible = {event["event_id"]: event for event in [*remote, *local]
+                   if (event.get("entity", ""), event["project"]) == scope}
+        records = artifact_views(visible.values())
+    else:
+        api = Api._from_store(run._sink, entity=entity, project=project, config=run._deployment)
+        records = api._artifact_events(entity, project)
     collections: dict[str, set[str]] = {}
     for event in records:
         payload = event["payload"]

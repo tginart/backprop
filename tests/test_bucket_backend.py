@@ -396,13 +396,18 @@ class ArtifactPublicationTests(BucketTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.store = BucketStore({"backend": "bucket", "uri": self.uri})
+        self.stack.enter_context(patch.dict(os.environ, {"BACKPROP_DIR": str(self.root)}))
 
     def run_handle(
         self, *, entity: str = "team", project: str = "project",
+        identity: str | None = None, resume: str | None = None,
+        offline: bool = False,
     ) -> backprop.Run:
         run = backprop.init(
-            entity=entity, project=project, dir=str(self.root),
-            _sink=self.store, _deployment=self.store.config,
+            entity=entity, project=project, id=identity, resume=resume,
+            mode="offline" if offline else "online", dir=str(self.root),
+            _sink=None if offline else self.store,
+            _deployment={} if offline else self.store.config,
             settings={"silent": True, "console": "off", "disable_git": True,
                       "x_disable_stats": True, "flush_interval": 600,
                       "heartbeat_seconds": 600},
@@ -550,6 +555,85 @@ class ArtifactPublicationTests(BucketTestCase):
                 with self.assertRaisesRegex(ValueError, "already exists with type 'run_table'"):
                     run.log_artifact(backprop.Artifact(manifest["name"], "model"))
             read.assert_called_once_with(entity="team", project="project")
+
+    def test_resumed_collection_snapshot_projects_remote_edits(self) -> None:
+        """Purpose: Apply collection edits to local and remote manifests together.
+        Input: A resumed run after a collection name or type edit.
+        Output: Valid outputs succeed without old name or type conflicts.
+        """
+        for field in ("name", "type"):
+            with self.subTest(field=field):
+                name = f"collection-{field}"
+                producer = self.run_handle(identity=f"writer-{field}")
+                producer.log_artifact(backprop.Artifact(name, "dataset"))
+                producer.finish()
+                api = backprop.Api._from_store(self.store, entity="team", project="project")
+                collection = api.artifact_collection("dataset", name)
+                setattr(collection, field, "renamed" if field == "name" else "model")
+                collection.save()
+                run = self.run_handle(identity=producer.id, resume="allow")
+                with patch.object(self.store, "read_events", wraps=self.store.read_events) as read:
+                    run.log_artifact(backprop.Artifact(name, "model"))
+                    occupied_name = "renamed" if field == "name" else name
+                    wrong_type = "model" if field == "name" else "dataset"
+                    with self.assertRaisesRegex(ValueError, "already exists with type"):
+                        run.log_artifact(backprop.Artifact(occupied_name, wrong_type))
+                    read.assert_called_once_with(entity="team", project="project")
+                run.finish()
+
+    def test_offline_handoff_refreshes_the_source_collection_snapshot(self) -> None:
+        """Purpose: Include input manifests published through a transfer journal.
+        Input: Same-namespace and cross-namespace offline artifact transfers.
+        Output: The next source check rejects a type conflict with one refresh.
+        """
+        for project in ("project", "consumer"):
+            with self.subTest(project=project):
+                source = self.run_handle(offline=True)
+                artifact = source.log_artifact(backprop.Artifact(f"handoff-{project}", "dataset"))
+                source.finish()
+                other_source = self.run_handle(offline=True)
+                conflicting = other_source.log_artifact(backprop.Artifact(artifact._name, "model"))
+                other_source.finish()
+                run = self.run_handle(project=project)
+                run.use_artifact(artifact)
+                with patch.object(self.store, "read_events", wraps=self.store.read_events) as read:
+                    wrong = backprop.Artifact(artifact._name, "model")
+                    if project == "project":
+                        with self.assertRaisesRegex(ValueError, "already exists with type 'dataset'"):
+                            run.log_artifact(wrong)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "already exists with type 'dataset'"):
+                            run.use_artifact(conflicting)
+                        run.log_artifact(wrong)
+                    run.log_artifact(backprop.Artifact("fresh", "model"))
+                    self.assertEqual(read.call_count, 1 if project == "project" else 2,
+                                     read.call_args_list)
+                run.finish()
+
+    def test_failed_handoff_cannot_leave_a_stale_collection_snapshot(self) -> None:
+        """Purpose: Refresh collection types after an ambiguous transfer failure.
+        Input: A bucket upload that succeeds but loses its acknowledgement.
+        Output: A conflict error before transfer retry, with no repeated reads.
+        """
+        source = self.run_handle(offline=True)
+        artifact = source.log_artifact(backprop.Artifact("handoff-retry", "dataset"))
+        source.finish()
+        run = self.run_handle()
+        publish = self.store.publish
+
+        def lose_acknowledgement(events: list[dict]) -> None:
+            publish(events)
+            raise OSError("lost acknowledgement")
+
+        with patch.object(self.store, "publish", side_effect=lose_acknowledgement):
+            with self.assertRaisesRegex(backprop.Error, "lost acknowledgement"):
+                run.use_artifact(artifact)
+        with patch.object(self.store, "read_events", wraps=self.store.read_events) as read:
+            with self.assertRaisesRegex(ValueError, "already exists with type 'dataset'"):
+                run.log_artifact(backprop.Artifact(artifact._name, "model"))
+            run.log_artifact(backprop.Artifact("fresh", "model"))
+            read.assert_called_once_with(entity="team", project="project")
+        run.use_artifact(artifact)
 
 
 class ServerTests(BucketTestCase):

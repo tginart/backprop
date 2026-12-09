@@ -689,8 +689,8 @@
     },
     {
       "path": "sdk/backprop/artifact_handoff.py",
-      "bytes": 5278,
-      "sha256": "422d4892b87854fd26c2094d31aa0ca46db91e0887e5dd120b8d7c41a4cd47e2"
+      "bytes": 5767,
+      "sha256": "62792228380072209a7b0d64dcd9f9fdc8e1a4564cb6423ed43267d247f22fd8"
     },
     {
       "path": "sdk/backprop/artifact_identity.py",
@@ -729,8 +729,8 @@
     },
     {
       "path": "sdk/backprop/artifact_publication.py",
-      "bytes": 2932,
-      "sha256": "8b5f42d4491d00d00a5ffef95b54d649d769bffff84c94499b3320988b2a4338"
+      "bytes": 3089,
+      "sha256": "fd3bec3bd6132e734694ba46730c60cbaf67c60a9a672d5bbe258a4623cdd4e7"
     },
     {
       "path": "sdk/backprop/artifact_references.py",
@@ -2649,8 +2649,8 @@
     },
     {
       "path": "tests/test_bucket_backend.py",
-      "bytes": 34468,
-      "sha256": "95aca76f0c87b4bb82874b14ade3b19e6493ffebecadca44326ca62a73bcaf19"
+      "bytes": 39496,
+      "sha256": "7491493f6159d8ddacc850bf2b8e504cb199340c881f32804866a64ae5d19ef7"
     },
     {
       "path": "tests/test_capture_diagnostics.py",

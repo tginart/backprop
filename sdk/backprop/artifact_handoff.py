@@ -59,32 +59,39 @@ def publish_pending(artifact, run):
     identity = uuid.uuid5(uuid.NAMESPACE_URL, 'backprop:artifact-handoff:' + key).hex
     directory = run._journal.directory / 'artifact-inputs' / identity
     directory.mkdir(parents=True, exist_ok=True)
-    with (directory / 'publish.lock').open('a+b') as lock, exclusive_lock(lock):
-        journal = Journal(directory, run._sink)
-        previous = read_journal(directory, sink=run._sink)
-        if previous:
-            if len(previous) != 1:
-                raise UsageError('Artifact transfer journal must contain exactly one immutable manifest')
-            prepared = previous[0]
-            payload = prepared.get('payload', {})
-            if (prepared.get('type') != 'artifact' or prepared.get('entity', '') != artifact.entity
-                    or prepared.get('project') != artifact.project or prepared.get('run_id') != artifact._run_id
-                    or payload.get('artifact_id') != artifact._id or payload.get('version') != artifact.version
-                    or payload.get('digest') != artifact.digest):
-                raise UsageError('Artifact transfer journal conflicts with its immutable source')
-        else:
-            candidates = [event for event in iter_artifact_events(source_events())
-                          if event['payload'].get('artifact_id') == artifact._id
-                          and event.get('entity', '') == artifact.entity
-                          and event['project'] == artifact.project]
-            if not candidates:
-                raise UsageError('The offline artifact has no durable source manifest')
-            prepared = copy.deepcopy(candidates[0])
-            prepared['payload']['files'] = copy_references(prepared['payload'].get('files', []), source_dir, journal)
-            journal.append(prepared)
-        artifact._handoff_journal = str(directory)
-        journal.flush()
-        published = journal._resolve(prepared)
+    try:
+        with (directory / 'publish.lock').open('a+b') as lock, exclusive_lock(lock):
+            journal = Journal(directory, run._sink)
+            previous = read_journal(directory, sink=run._sink)
+            if previous:
+                if len(previous) != 1:
+                    raise UsageError('Artifact transfer journal must contain exactly one immutable manifest')
+                prepared = previous[0]
+                payload = prepared.get('payload', {})
+                if (prepared.get('type') != 'artifact' or prepared.get('entity', '') != artifact.entity
+                        or prepared.get('project') != artifact.project or prepared.get('run_id') != artifact._run_id
+                        or payload.get('artifact_id') != artifact._id or payload.get('version') != artifact.version
+                        or payload.get('digest') != artifact.digest):
+                    raise UsageError('Artifact transfer journal conflicts with its immutable source')
+            else:
+                candidates = [event for event in iter_artifact_events(source_events())
+                              if event['payload'].get('artifact_id') == artifact._id
+                              and event.get('entity', '') == artifact.entity
+                              and event['project'] == artifact.project]
+                if not candidates:
+                    raise UsageError('The offline artifact has no durable source manifest')
+                prepared = copy.deepcopy(candidates[0])
+                prepared['payload']['files'] = copy_references(prepared['payload'].get('files', []), source_dir, journal)
+                journal.append(prepared)
+            artifact._handoff_journal = str(directory)
+            journal.flush()
+            published = journal._resolve(prepared)
+    finally:
+        # Transfers bypass Run._emit. A failed upload can still have reached the bucket.
+        # Release the transfer lock before the run lock to preserve lock order.
+        if getattr(run._sink, "config", {}).get("backend") == "bucket":
+            with run._lock:
+                run._artifact_collection_types.pop((artifact.entity, artifact.project), None)
     # Preserve existing Python entry handles while changing only their verified
     # storage location. Contents, digest, birth identity and ownership do not move.
     from .artifacts import _freeze
