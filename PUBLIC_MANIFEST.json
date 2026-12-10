@@ -40,12 +40,12 @@
     {
       "path": "README.md",
       "bytes": 17750,
-      "sha256": "e02943075ee472b506078a7e439710bcf398d324f4631a6335ffc81af8525627"
+      "sha256": "c7e3494170a68b8dd8e89e0f4f22f74adab0e061ee41e6ebf2170286f258a583"
     },
     {
       "path": "RELEASE_NOTES.md",
-      "bytes": 9943,
-      "sha256": "542390a8cc35b253efe50f496ee10b70f5470e2068e5bcb73f1be9a52975b746"
+      "bytes": 10559,
+      "sha256": "c5615615ea623140e2321492b2cce030fc24ec0a4ec706a7a2a591373950f506"
     },
     {
       "path": "SECURITY.md",
@@ -115,7 +115,7 @@
     {
       "path": "backend/bucket/README.md",
       "bytes": 10093,
-      "sha256": "8adc5acb15d9858ddcd7a85ed432ffba23977f4febb30c0e4282c7f532285944"
+      "sha256": "31e5c27b7ff53eafdd17c3407fa3602fd4db7bbe4f2ca241657680f2a52acadc"
     },
     {
       "path": "backend/bucket/__init__.py",
@@ -415,7 +415,7 @@
     {
       "path": "docs/README.md",
       "bytes": 3161,
-      "sha256": "4b136c851d3a7fb3cfbc7aba0a0f92d92c7a44170d4a2a74b526212b61d86105"
+      "sha256": "0bd8b33e26bd19fd23becc494b860963baca9bf71240728d2a5280884eadf9ae"
     },
     {
       "path": "docs/backend-verification.md",
@@ -425,7 +425,7 @@
     {
       "path": "docs/bucket-backend.md",
       "bytes": 3035,
-      "sha256": "6e35a2ce4ad223f41daadca5159b33aa7f1f9322da68e9f703b31d2589128ac9"
+      "sha256": "0559a9f42e10e2ecead80f0eafa50f3fd214b9e3322bee285eb8bbd2f05949ac"
     },
     {
       "path": "docs/compatibility.md",
@@ -460,17 +460,17 @@
     {
       "path": "docs/local-backend.md",
       "bytes": 8554,
-      "sha256": "6f56679163ae17d7172da37160d5a9504ea5ae2bcdb7d81533469757bf128785"
+      "sha256": "da7e5b81c2fa7bd61341f7140f7aad7fe6f92a6124ab07d48c207debd9458e19"
     },
     {
       "path": "docs/python-api-support.md",
       "bytes": 38212,
-      "sha256": "a730e110a5377ff974bb0d5793556cd76978003ca88bb9aa76565279984beeef"
+      "sha256": "e0ba5bf5c26cf5db0ae5135d831636f43ef46b1023a130e9fc0f138ba5b15584"
     },
     {
       "path": "docs/updates.md",
       "bytes": 4076,
-      "sha256": "8186dc7dd8051060dc51d2bfeedab41cb5d1a3c40ed2862791c0d007d9900e83"
+      "sha256": "136060465b28136c17e27b08dcf4242bb64a8b9a4d7658c1a21ef5254528f7b3"
     },
     {
       "path": "examples/README.md",
@@ -550,12 +550,12 @@
     {
       "path": "pyproject.toml",
       "bytes": 2047,
-      "sha256": "93a8699d0e161cdb16b7456b235fb289f146f214f17be95b7d68d270be4dfb3a"
+      "sha256": "12e9b8e6edb57154d9cae695bbff578af56a224e8fa08d349b385aa6fcde7fc3"
     },
     {
       "path": "sdk/backprop/__init__.py",
       "bytes": 21155,
-      "sha256": "03c8239bec9aa66e65189b406612d806adaf46c6edc7f4d62307b0f0289af885"
+      "sha256": "c9cd3e9f286d9e039ed264774d90e933a32f21cb0b2ed546b591ceb00dc19cab"
     },
     {
       "path": "sdk/backprop/__main__.py",

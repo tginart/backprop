@@ -1,5 +1,17 @@
 # Release notes
 
+## 0.1.11
+
+Bucket backfills now download and commit up to 16 Parquet segments at a time.
+An interrupted refresh resumes from the last committed batch. At a 2 GB DuckDB
+memory limit, a local stress test rebuilt 13.12 GB of Parquet in 151 seconds
+and reopened the cache in 0.55 seconds with zero segment downloads.
+[PR 23](https://github.com/tginart/backprop/pull/23)
+
+Hosted services can start the initial refresh in the background and use
+`history_ready` to gate requests that need complete history. The mirror still
+retains the full event history on disk. [Hosted startup](backend/bucket/README.md#hosted-startup)
+
 ## 0.1.10
 
 Bucket-backed artifact logging avoids repeated project-wide event scans during

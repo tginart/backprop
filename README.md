@@ -32,10 +32,10 @@ charts](assets/images/run-details.png)
 
 ## Local backend
 
-Install Backprop 0.1.10 in your training environment:
+Install Backprop 0.1.11 in your training environment:
 
 ```bash
-python -m pip install 'backprop-foundry @ git+https://github.com/tginart/backprop.git@v0.1.10'
+python -m pip install 'backprop-foundry @ git+https://github.com/tginart/backprop.git@v0.1.11'
 ```
 
 For a complete demo from this release's source checkout, run
@@ -128,18 +128,18 @@ returns HTTP 409 with current state.
 
 ## Quick Start
 
-Requires Python 3.10 or newer. Install Backprop 0.1.10 in the environment that runs your
+Requires Python 3.10 or newer. Install Backprop 0.1.11 in the environment that runs your
 training code:
 
 ```bash
-python -m pip install 'backprop-foundry @ git+https://github.com/tginart/backprop.git@v0.1.10'
+python -m pip install 'backprop-foundry @ git+https://github.com/tginart/backprop.git@v0.1.11'
 ```
 
 The Python package contains the SDK. Deploying the browser app requires a source
 checkout:
 
 ```bash
-git clone --branch v0.1.10 https://github.com/tginart/backprop.git
+git clone --branch v0.1.11 https://github.com/tginart/backprop.git
 cd backprop
 ```
 
