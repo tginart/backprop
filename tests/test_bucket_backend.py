@@ -273,6 +273,21 @@ class MirrorTests(BucketTestCase):
         self.assertTrue(mirror.history_ready)
         self.assertEqual(mirror.end_offset(), 1)
 
+    def test_initial_full_scan_revisits_previously_scoped_runs(self) -> None:
+        mirror = self.mirror(clock=lambda: EPOCH_S)
+        mirror.refresh(project="project", run_id="run-1")
+        write_records(self.objects, [record("first", run_id="active")], now=moment(EPOCH_S))
+        self.assertEqual(mirror.refresh(project="project", run_id="active"), 1)
+        write_records(self.objects, [record("new")], now=moment(EPOCH_S))
+        write_records(self.objects, [record("late", run_id="active")],
+                      now=moment(EPOCH_S - 7200))
+
+        self.assertFalse(mirror.history_ready)
+        self.assertEqual(mirror.refresh(), 2)
+        self.assertTrue(mirror.history_ready)
+        with self.assertRaises(RecordConflict):
+            mirror.publish([record("new", step=1)])
+
     def test_duplicates_and_conflicts_keep_the_first_record(self) -> None:
         mirror = self.mirror()
         write_records(self.objects, [record("a"), record("b", step=1)], now=moment(EPOCH_S))

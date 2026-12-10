@@ -139,8 +139,8 @@
     },
     {
       "path": "backend/bucket/mirror.py",
-      "bytes": 23769,
-      "sha256": "ac3126cea42f621df241e3569ba70e9373334e219e7087bb55ca56ccc938da44"
+      "bytes": 23961,
+      "sha256": "1c5458c465b8a2b0545650d07c1ff1a070db528c5a7d81477eb65184e4e1bf28"
     },
     {
       "path": "backend/bucket/objects.py",
@@ -2649,8 +2649,8 @@
     },
     {
       "path": "tests/test_bucket_backend.py",
-      "bytes": 46600,
-      "sha256": "65b0fe4229c966a57e2923bd4cea85530e5df977decf15be77c235f5d06959ad"
+      "bytes": 47397,
+      "sha256": "9186596890fbc4a9f97ded54eae5dcab467805fa164e4a3bdaf116d0df53de0d"
     },
     {
       "path": "tests/test_capture_diagnostics.py",
@@ -3814,8 +3814,8 @@
     },
     {
       "path": "tools/benchmark_bucket.py",
-      "bytes": 4957,
-      "sha256": "8f54856a50117150967ee76940f3b59cce0cc6fa26717a0f38ac6e2573cc8a77"
+      "bytes": 5130,
+      "sha256": "aaaf441b006030d9ecda276086d144cc9f29348fd8a18ec7c7e31fb5fce49c5e"
     },
     {
       "path": "tools/benchmark_gcp.py",

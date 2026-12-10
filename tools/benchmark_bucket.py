@@ -36,15 +36,18 @@ def benchmark(directory: Path, segments: int) -> dict:
     bucket = directory / "bucket"
     objects = FileObjects(bucket)
     cache = ObjectCache(objects, directory / "cache")
-    stamp = time_key(datetime.now(timezone.utc))
+    fixture_time = datetime.now(timezone.utc)
+    stamp = time_key(fixture_time)
     with duckdb.connect(config={"threads": "2"}) as generator:
         size_bytes = sum(_write_segment(generator, bucket, i, stamp, run=i % 128)
                          for i in range(segments))
 
         def open_mirror() -> BucketMirror:
+            # Keep the synthetic run active even if the rebuild takes hours.
             mirror = BucketMirror(objects, cache, bucket_id="benchmark",
                                   database_path=cache.directory / "mirror.duckdb",
-                                  memory_limit="2GB", temp_directory=directory / "spill")
+                                  memory_limit="2GB", temp_directory=directory / "spill",
+                                  clock=fixture_time.timestamp)
             mirror._db.execute("SET threads = 2")
             return mirror
 

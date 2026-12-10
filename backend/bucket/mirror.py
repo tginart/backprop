@@ -146,9 +146,11 @@ class BucketMirror:
         """
         with self._refresh_lock:
             now = self._clock()
+            installation_wide = project is None and run_id is None
+            force_full = installation_wide and not self.history_ready
             directories = self._run_directories(project, run_id)
             keys = (key for directory in directories
-                    for key in self._new_keys(directory, now))
+                    for key in self._new_keys(directory, now, force_full=force_full))
             added = 0
             try:
                 for batch in _batches(keys):
@@ -160,7 +162,7 @@ class BucketMirror:
                 # The listing may already have advanced past an old, uncommitted key.
                 self._runs.clear()
                 raise
-            if project is None and run_id is None and not self._stop_refresh.is_set():
+            if installation_wide and not self._stop_refresh.is_set():
                 self._initial_refresh.set()
             return added
 
@@ -391,10 +393,10 @@ class BucketMirror:
                     return
                 yield from sorted(self._objects.list(prefix, delimiter="/")[1])
 
-    def _new_keys(self, directory: str, now: float) -> list[str]:
+    def _new_keys(self, directory: str, now: float, *, force_full: bool) -> list[str]:
         """
         Purpose: List the unseen segment keys of one run directory.
-        Input: A run directory and the current time of this reader.
+        Input: A run directory, the reader's time, and whether to list every key.
         Output: Unseen .parquet keys.
         Note: The lookback start uses this reader's clock, not writer clocks.
             The full sweep catches uploads that finish after the lookback.
@@ -402,7 +404,7 @@ class BucketMirror:
         if self._stop_refresh.is_set():
             return []
         state = self._runs.get(directory)
-        is_full = (state is None or now - state["full_at"] >= SWEEP_INTERVAL_S
+        is_full = (force_full or state is None or now - state["full_at"] >= SWEEP_INTERVAL_S
                    or directory.startswith("control/"))
         if not is_full and now - state["new_at"] > ACTIVE_RUN_S:
             return []
