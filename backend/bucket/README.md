@@ -94,6 +94,78 @@ writers and viewers need only these roles on the bucket or prefix:
 - The cache directory can be deleted at any time. The next start rebuilds it
   from the bucket.
 
+### Hosted startup
+
+A cold refresh downloads and stages at most 16 segments per transaction. Each
+commit records events, conflicts, and segment keys together. The mirror drops
+the staging table after each batch. DuckDB checkpoints the database file at a
+128 MiB write-ahead log threshold. This spreads the cost of saving indexes over
+several commits. A retry resumes from committed segments. Reusing the cache volume
+preserves this progress across pod replacement. An ephemeral volume requires a
+fresh backfill. Individual segment size and the growing event indexes still
+affect memory use.
+
+To time the rebuild locally at 2 GB, run
+`PYTHONPATH=sdk python tools/benchmark_bucket.py --segments 4096` from the
+source checkout. The benchmark generates 256 events per segment on local disk
+and reports the cold rebuild, warm restart, and next incremental refresh. Allow
+about 12 GB of temporary space for the default fixture.
+
+For a hosted service, validate the installation descriptor and bucket list
+access, then open the mirror on a writable disk volume. The following example
+keeps a 2 GB DuckDB limit and puts spill files on the same volume.
+
+```python
+mirror = BucketMirror(
+    objects, ObjectCache(objects, cache_dir), bucket_id=bucket_id,
+    database_path=cache_dir / "mirror.duckdb",
+    memory_limit="2GB", temp_directory=cache_dir / "spill",
+)
+mirror.start_refresher(refresh_s)
+```
+
+The startup hook can return as soon as it starts the worker. Serve readiness
+at that point. While `mirror.history_ready` is false, return HTTP 503 with
+`Retry-After` for requests that depend on complete history, including writes
+that check for conflicting IDs. The worker logs failures and retries. Call
+`mirror.close()` on shutdown. Size the spill volume and check peak process RSS
+under concurrent reads before increasing the DuckDB limit.
+
+### Proposed bounded cache
+
+1. **Discover projects.** At startup, list project prefixes with a delimiter.
+   List run prefixes when the user opens a project. Fetch its segments on the
+   first history request. Share one in-flight fill per scope across callers.
+   Keep writes durable in the bucket before acknowledging them.
+2. **Bound disk and memory.** Key each local DuckDB file by installation and
+   project. Pin it during fills and reads. Reserve disk for the database, WAL,
+   downloads, blobs, and spill before admitting work. Close and evict the
+   least-recently-used idle caches until the reservation fits. Limit concurrent
+   open databases and divide a process-wide memory budget among them, with
+   headroom for indexes and HTTP workers. If one project exceeds the budget,
+   load run or time-window shards. Queue fills when all eligible space is pinned.
+3. **Scope archive and live reads together.** Let the dashboard select a project
+   from the prefix catalog. Pass it to `loadArchive` and the live subscription.
+   Page by `(timestamp, event_id)` within a fixed snapshot. Replace
+   `query_page`'s full CSV buffer with a cursor that yields bounded chunks to
+   HTTP. Parse each response incrementally and release its cursor on disconnect.
+   Cap the displayed time range and use server-side metric downsampling for long
+   charts. Namespace cursors by project and cache generation. After eviction,
+   require a fresh snapshot before resuming live reads. Route older clients to
+   the existing global offset API during migration.
+4. **Compact finished runs.** Write size-limited immutable Parquet packs under a
+   separate prefix. Preserve source segment and row order for duplicate resolution.
+   Verify record counts and content digests, then publish a per-run manifest
+   with a GCS generation precondition. Readers use the packs plus any uncovered
+   segments, including late uploads and resumed runs. Keep originals through
+   reader migration and the rollback window. A separate cleanup job can later
+   delete only verified, covered object generations.
+
+Roll out scoped reads first, compare them with the current mirror, then enable
+eviction and compaction. Exercise project switches, interrupted fills, concurrent
+readers, late segments, and a project larger than the cache. Measure startup
+segment GETs (target zero), first-page latency, peak RSS, and total cache bytes.
+
 ## Limits
 
 - Dashboard freshness is about the SDK flush interval (5 s) + `--refresh-s`

@@ -114,8 +114,8 @@
     },
     {
       "path": "backend/bucket/README.md",
-      "bytes": 5860,
-      "sha256": "239e630ebd5f9ccd92a048674029a2772ba332bde24196d206b192de03705139"
+      "bytes": 10093,
+      "sha256": "8adc5acb15d9858ddcd7a85ed432ffba23977f4febb30c0e4282c7f532285944"
     },
     {
       "path": "backend/bucket/__init__.py",
@@ -139,8 +139,8 @@
     },
     {
       "path": "backend/bucket/mirror.py",
-      "bytes": 21506,
-      "sha256": "7c56a45d99e6ec114e6c0e06719076751a02bbe21f629be4e84db72b76f49c55"
+      "bytes": 23769,
+      "sha256": "ac3126cea42f621df241e3569ba70e9373334e219e7087bb55ca56ccc938da44"
     },
     {
       "path": "backend/bucket/objects.py",
@@ -2649,8 +2649,8 @@
     },
     {
       "path": "tests/test_bucket_backend.py",
-      "bytes": 41295,
-      "sha256": "f673383ac6a301d0e9764cc7ec61cc512aaa8f1c9a560c4d1b6ebdf84b6e6821"
+      "bytes": 46600,
+      "sha256": "65b0fe4229c966a57e2923bd4cea85530e5df977decf15be77c235f5d06959ad"
     },
     {
       "path": "tests/test_capture_diagnostics.py",
@@ -3811,6 +3811,11 @@
       "path": "tests/watch_reference_probe.py",
       "bytes": 6871,
       "sha256": "7ad6a149ab2055638738df9d5ca4f7d8651226ce4c1529fa63fd94bd50f2e5d9"
+    },
+    {
+      "path": "tools/benchmark_bucket.py",
+      "bytes": 4957,
+      "sha256": "8f54856a50117150967ee76940f3b59cce0cc6fa26717a0f38ac6e2573cc8a77"
     },
     {
       "path": "tools/benchmark_gcp.py",

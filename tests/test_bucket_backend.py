@@ -28,7 +28,9 @@ from backprop.failures import retryable_failure
 from backprop_backend.bucket.cache import ObjectCache
 from backprop_backend.bucket.config import (cache_directory, canonical_uri,
                                             normalize_bucket_config)
-from backprop_backend.bucket.mirror import LOAD_SEGMENT, SWEEP_INTERVAL_S, BucketMirror
+from backprop_backend.bucket.mirror import (
+    INSERT_CONFLICTS, LOAD_SEGMENT, SWEEP_INTERVAL_S, BucketMirror,
+)
 from backprop_backend.bucket.objects import (BucketError, FileObjects, GcsObjects,
                                              open_object_store)
 from backprop_backend.bucket.segments import (control_prefix, decode_segment,
@@ -187,6 +189,90 @@ class SegmentTests(BucketTestCase):
 
 
 class MirrorTests(BucketTestCase):
+    @patch("backprop_backend.bucket.mirror.INGEST_BATCH_FILES", 2)
+    def test_failed_backfill_retries_only_uncommitted_batches(self) -> None:
+        """
+        Purpose: Verify progress, conflict checks, and offsets across a failed batch.
+        Input: Five old segments and a resource error in the second batch.
+        Output: The mirror retains the first batch and retries the rest immediately.
+        """
+        mirror = self.mirror(clock=lambda: EPOCH_S, persistent=True)
+        rows = [[record("a")], [record("b")], [record("a", step=1), record("c")],
+                [record("b")], [record("d")]]
+        keys = [write_records(self.objects, batch, now=moment(EPOCH_S - 7200 + i))[0][0]
+                for i, batch in enumerate(rows)]
+        downloads = []
+        fetch = mirror._cache.fetch_many
+        writer = mirror._writer
+
+        def fetch_batch(batch: list[str]) -> dict[str, Path]:
+            downloads.append((list(batch), mirror.end_offset()))
+            if len(downloads) == 2:
+                mirror._writer = _FailStatement(writer, INSERT_CONFLICTS,
+                                                duckdb.OutOfMemoryException())
+            return fetch(batch)
+
+        with patch.object(mirror._cache, "fetch_many", side_effect=fetch_batch):
+            with self.assertRaises(duckdb.OutOfMemoryException):
+                mirror.refresh()
+            mirror._writer = writer
+            self.assertFalse(mirror.history_ready)
+            self.assertEqual(mirror.end_offset(), 2)
+            self.assertEqual(mirror.refresh(), 2)
+        self.assertTrue(mirror.history_ready)
+        self.assertEqual(downloads, [(keys[:2], 0), (keys[2:4], 2),
+                                     (keys[2:4], 2), (keys[4:], 3)])
+        mirror.close()
+        reopened = self.mirror(persistent=True)
+        self.assertEqual(reopened.refresh(), 0)
+        self.assertEqual(reopened.conflict_count(), 1)
+        records = reopened.read_records(start=0, limit=10)
+        self.assertEqual([(r["offset"], r["value"]["event_id"]) for r in records],
+                         [("0", "a"), ("1", "b"), ("2", "c"), ("3", "d")])
+        self.assertEqual(json.loads(records[0]["value"]["payload"])["step"], 0)
+
+    @patch("backprop_backend.bucket.mirror.INGEST_BATCH_FILES", 2)
+    def test_ingest_written_limits_staged_files(self) -> None:
+        mirror = self.mirror()
+        written = write_records(self.objects, [record(str(i), run_id=str(i))
+                                               for i in range(5)], now=moment(EPOCH_S))
+        with patch.object(mirror, "_stage", wraps=mirror._stage) as stage:
+            self.assertEqual(mirror.ingest_written(written[::-1]), 5)
+        self.assertEqual([len(call.args[0]) for call in stage.call_args_list], [2, 2, 1])
+        self.assertEqual(mirror.refresh(), 0)
+
+    def test_background_backfill_exposes_completion_after_a_retry(self) -> None:
+        """
+        Purpose: Let a host start while a cold history scan waits for storage.
+        Input: A scoped refresh, then a background download that fails once.
+        Output: Only the successful installation-wide refresh marks history ready.
+        """
+        mirror = self.mirror()
+        mirror.refresh(project="other")
+        write_records(self.objects, [record("a")], now=moment(EPOCH_S))
+        started, release = threading.Event(), threading.Event()
+        fetch = mirror._cache.fetch_many
+
+        def fetch_batch(keys: list[str]) -> dict[str, Path]:
+            if not started.is_set():
+                started.set()
+                if not release.wait(5):
+                    raise TimeoutError("test did not release the first download")
+                raise OSError("interrupted download")
+            return fetch(keys)
+
+        with patch.object(mirror._cache, "fetch_many", side_effect=fetch_batch):
+            mirror.start_refresher(0.02)
+            try:
+                self.assertTrue(started.wait(5))
+                self.assertFalse(mirror.history_ready)
+                self.assertEqual(mirror.end_offset(), 0)
+            finally:
+                release.set()
+            self.assertTrue(mirror._initial_refresh.wait(5))
+        self.assertTrue(mirror.history_ready)
+        self.assertEqual(mirror.end_offset(), 1)
+
     def test_duplicates_and_conflicts_keep_the_first_record(self) -> None:
         mirror = self.mirror()
         write_records(self.objects, [record("a"), record("b", step=1)], now=moment(EPOCH_S))
@@ -269,6 +355,24 @@ class MirrorTests(BucketTestCase):
         self.addCleanup(moved.close)
         self.assertEqual(moved.end_offset(), 0)
 
+    def test_warm_restart_keeps_polling_recent_runs(self) -> None:
+        now = [EPOCH_S]
+        active = record("a")
+        dormant = record("b", run_id="old")
+        write_records(self.objects, [active], now=moment(now[0]))
+        write_records(self.objects, [dormant], now=moment(now[0] - 86400))
+        mirror = self.mirror(clock=lambda: now[0], persistent=True)
+        self.assertEqual(mirror.refresh(), 2)
+        mirror.close()
+        reopened = self.mirror(clock=lambda: now[0], persistent=True)
+        self.assertEqual(reopened.refresh(), 0)
+        now[0] += 15
+        write_records(self.objects, [record("c")], now=moment(now[0]))
+        with patch.object(self.objects, "list", wraps=self.objects.list) as listing:
+            self.assertEqual(reopened.refresh(), 1)
+        self.assertNotIn("events/project=project/run_id=old/",
+                         [call.args[0] for call in listing.call_args_list])
+
 
     def test_numeric_run_ids_are_not_hive_partition_values(self) -> None:
         mirror = self.mirror()
@@ -284,7 +388,8 @@ class MirrorTests(BucketTestCase):
                                      data=b"not parquet")
         write_records(self.objects, [record("a")], now=moment(EPOCH_S))
         real = mirror._writer
-        mirror._writer = _FailFirstLoad(real, duckdb.OutOfMemoryException("out of memory"))
+        mirror._writer = _FailStatement(real, LOAD_SEGMENT,
+                                        duckdb.OutOfMemoryException("out of memory"))
         with self.assertRaises(duckdb.OutOfMemoryException):
             mirror.refresh()
         mirror._writer = real
@@ -292,14 +397,15 @@ class MirrorTests(BucketTestCase):
         self.assertEqual([row["event_id"] for row in mirror.select_records()], ["a"])
 
 
-class _FailFirstLoad:
-    """Raise one error on the first segment load, then defer to the real cursor."""
+class _FailStatement:
+    """Raise one error on the selected statement, then defer to the real cursor."""
 
-    def __init__(self, cursor, error: Exception) -> None:
+    def __init__(self, cursor, sql: str, error: Exception) -> None:
+        self._sql = sql
         self._cursor, self._error = cursor, error
 
     def execute(self, sql: str, parameters=None):
-        if sql == LOAD_SEGMENT and self._error is not None:
+        if sql == self._sql and self._error is not None:
             error, self._error = self._error, None
             raise error
         return self._cursor.execute(sql, parameters) if parameters is not None \
