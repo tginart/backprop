@@ -8,17 +8,19 @@ Note: Offsets are gap-free and never change. One writer lock assigns them in
 """
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
 import csv
 from datetime import datetime, timezone
 import hashlib
 import io
+from itertools import islice
 import json
 from pathlib import Path
 import re
 import sys
 import threading
 import time
-from typing import Callable
+from typing import Callable, TypeVar
 import uuid
 
 from backprop_backend.local.queries import translate_query
@@ -31,6 +33,8 @@ QUERY_RETENTION_S = 3600
 ACTIVE_RUN_S = 1800
 SWEEP_INTERVAL_S = 300
 LISTING_SKEW_S = 600
+INGEST_BATCH_FILES = 16
+_T = TypeVar("_T")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key VARCHAR PRIMARY KEY, value VARCHAR NOT NULL);
 CREATE TABLE IF NOT EXISTS events (
@@ -78,8 +82,12 @@ FROM (
     QUALIFY row_number() OVER (PARTITION BY event_id ORDER BY segment, row_index) = 1
 )
 """
-FIND_CONFLICTS = "SELECT s.event_id, s.segment FROM staged s JOIN events e USING (event_id) WHERE " + \
-    " OR ".join(f"s.{name} IS DISTINCT FROM e.{name}" for name in COLUMNS if name != "event_id")
+INSERT_CONFLICTS = (
+    "INSERT INTO conflicts SELECT s.event_id, s.segment "
+    "FROM staged s JOIN events e USING (event_id) WHERE " +
+    " OR ".join(f"s.{name} IS DISTINCT FROM e.{name}"
+                for name in COLUMNS if name != "event_id")
+)
 BLOB_PATH = re.compile(r"blobs/([0-9a-f]{64})/[^/\\\x00-\x1f]+")
 CLAIM_PATH = re.compile(r"artifact-resolutions/[0-9a-f]{64}\.json")
 
@@ -87,23 +95,31 @@ CLAIM_PATH = re.compile(r"artifact-resolutions/[0-9a-f]{64}\.json")
 class BucketMirror:
     """
     Purpose: Own one DuckDB copy of the events in a bucket installation.
-    Input: An object store, an ObjectCache, the installation bucket_id and an
-        optional database file (None keeps the database in memory).
+    Input: An object store, an ObjectCache, and the installation bucket_id.
+        Optional settings select a database file, memory limit, and spill directory.
     Output: Stable offsets, history snapshots, file access and scoped reads.
     """
 
     def __init__(self, objects, cache, *, bucket_id: str,
                  database_path: Path | None = None,
+                 memory_limit: str | None = None, temp_directory: Path | None = None,
                  clock: Callable[[], float] = time.time) -> None:
         self._duckdb = dependency("duckdb", "bucket")
         self._objects, self._cache, self._clock = objects, cache, clock
-        self._db = self._connect(database_path)
+        settings = {}
+        if memory_limit is not None:
+            settings["memory_limit"] = memory_limit
+        if temp_directory is not None:
+            settings["temp_directory"] = str(temp_directory)
+        self._db = self._connect(database_path, settings)
+        if database_path is not None:
+            # Amortize index checkpoints across small commits during a backfill.
+            self._db.execute("SET checkpoint_threshold = '128 MiB'")
         self._db.execute(SCHEMA)
         self._reset_if_moved(bucket_id)
         self.bucket_id = bucket_id
         self.local_id = self._viewer_id()
         self._writer = self._db.cursor()
-        self._writer.execute(STAGED)
         self._lock = threading.RLock()
         self._refresh_lock = threading.Lock()
         self._high_water = self._fetch_one("SELECT coalesce(max(seq), 0) FROM events")
@@ -112,6 +128,7 @@ class BucketMirror:
         self._queries: dict[str, tuple] = {}
         self._queries_lock = threading.Lock()
         self._stop_refresh = threading.Event()
+        self._initial_refresh = threading.Event()
         self._refresher: threading.Thread | None = None
 
     # Bucket synchronization
@@ -125,30 +142,54 @@ class BucketMirror:
             1. Find the run directories in the scope with delimiter listings.
             2. List each run directory. Active runs list from a lookback start
                key. Each run gets a full listing every SWEEP_INTERVAL_S.
-            3. Download the new keys through the cache and ingest them.
+            3. Download and commit one batch at a time in segment key order.
         """
         with self._refresh_lock:
             now = self._clock()
-            keys = []
-            for directory in self._run_directories(project, run_id):
-                keys.extend(self._new_keys(directory, now))
-            files = self._cache.fetch_many(keys)
-            return self._ingest(sorted(files.items()))
+            installation_wide = project is None and run_id is None
+            force_full = installation_wide and not self.history_ready
+            directories = self._run_directories(project, run_id)
+            keys = (key for directory in directories
+                    for key in self._new_keys(directory, now, force_full=force_full))
+            added = 0
+            try:
+                for batch in _batches(keys):
+                    if self._stop_refresh.is_set():
+                        return added
+                    files = self._cache.fetch_many(batch)
+                    added += self._ingest([(key, files[key]) for key in batch])
+            except BaseException:
+                # The listing may already have advanced past an old, uncommitted key.
+                self._runs.clear()
+                raise
+            if installation_wide and not self._stop_refresh.is_set():
+                self._initial_refresh.set()
+            return added
 
     def ingest_written(self, written: list[tuple[str, bytes]]) -> int:
         """Ingest segments that this process wrote, so it reads its own writes."""
-        files = [(key, self._cache.store(key, data)) for key, data in written]
-        return self._ingest(sorted(files))
+        added = 0
+        for batch in _batches(sorted(written)):
+            files = [(key, self._cache.store(key, data)) for key, data in batch]
+            added += self._ingest(files)
+        return added
+
+    @property
+    def history_ready(self) -> bool:
+        """Return true after the first successful installation-wide refresh."""
+        return self._initial_refresh.is_set()
 
     def start_refresher(self, interval_s: float) -> None:
         """
-        Purpose: Refresh the mirror on a background thread.
+        Purpose: Refresh the mirror on a background thread. Start a cold scan at once.
         Input: The interval between refreshes, in seconds.
         Output: A daemon thread. close() stops it.
         Note: A failed refresh is reported on stderr and retried next interval.
         """
         def loop() -> None:
-            while not self._stop_refresh.wait(interval_s):
+            delay_s = interval_s if self.history_ready else 0
+            while not self._stop_refresh.wait(delay_s):
+                delay_s = interval_s
                 try:
                     self.refresh()
                 except Exception as error:
@@ -310,12 +351,12 @@ class BucketMirror:
 
     # Private helpers
 
-    def _connect(self, database_path: Path | None):
+    def _connect(self, database_path: Path | None, settings: dict[str, str]):
         if database_path is None:
-            return self._duckdb.connect(":memory:")
+            return self._duckdb.connect(":memory:", config=settings)
         database_path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            return self._duckdb.connect(str(database_path))
+            return self._duckdb.connect(str(database_path), config=settings)
         except self._duckdb.IOException as error:
             raise RuntimeError(
                 f"The bucket cache {database_path} is in use by another process; "
@@ -333,35 +374,37 @@ class BucketMirror:
         self._db.execute("INSERT OR IGNORE INTO meta VALUES ('viewer_id', ?)", [uuid.uuid4().hex])
         return self._db.execute("SELECT value FROM meta WHERE key = 'viewer_id'").fetchone()[0]
 
-    def _run_directories(self, project: str | None, run_id: str | None) -> list[str]:
+    def _run_directories(self, project: str | None, run_id: str | None) -> Iterator[str]:
         """
         Purpose: Find the run directories in the events and control trees.
         Input: An optional project and run.
-        Output: Relative prefixes that end in run_id=<q>/.
+        Output: Relative prefixes in segment key order.
         """
-        directories = []
-        for kind in ("events", "control"):
+        for kind in ("control", "events"):
             if project is not None and run_id is not None:
-                directories.append(run_prefix(kind, project, run_id))
+                yield run_prefix(kind, project, run_id)
                 continue
             if project is not None:
                 projects = [run_prefix(kind, project)]
             else:
                 projects = self._objects.list(kind + "/", delimiter="/")[1]
-            for prefix in projects:
-                directories.extend(self._objects.list(prefix, delimiter="/")[1])
-        return directories
+            for prefix in sorted(projects):
+                if self._stop_refresh.is_set():
+                    return
+                yield from sorted(self._objects.list(prefix, delimiter="/")[1])
 
-    def _new_keys(self, directory: str, now: float) -> list[str]:
+    def _new_keys(self, directory: str, now: float, *, force_full: bool) -> list[str]:
         """
         Purpose: List the unseen segment keys of one run directory.
-        Input: A run directory and the current time of this reader.
+        Input: A run directory, the reader's time, and whether to list every key.
         Output: Unseen .parquet keys.
         Note: The lookback start uses this reader's clock, not writer clocks.
             The full sweep catches uploads that finish after the lookback.
         """
+        if self._stop_refresh.is_set():
+            return []
         state = self._runs.get(directory)
-        is_full = (state is None or now - state["full_at"] >= SWEEP_INTERVAL_S
+        is_full = (force_full or state is None or now - state["full_at"] >= SWEEP_INTERVAL_S
                    or directory.startswith("control/"))
         if not is_full and now - state["new_at"] > ACTIVE_RUN_S:
             return []
@@ -371,56 +414,63 @@ class BucketMirror:
             start = directory + time_key(moment)
         keys, _ = self._objects.list(directory, start_offset=start)
         new = [key for key in keys if key.endswith(".parquet") and key not in self._seen]
-        state = state or {"full_at": now, "new_at": 0.0}
+        if state is None:
+            # A warm cache can already contain every segment of an active run.
+            cutoff = datetime.fromtimestamp(now - ACTIVE_RUN_S - LISTING_SKEW_S,
+                                            timezone.utc)
+            recent_prefix = directory + time_key(cutoff)
+            recent = any(key >= recent_prefix and key.endswith(".parquet")
+                         for key in reversed(keys))
+            state = {"full_at": now, "new_at": now if recent else 0.0}
         if is_full:
             state["full_at"] = now
         state["listed_at"] = now
         if new:
             state["new_at"] = now
         self._runs[directory] = state
-        return new
+        return sorted(new)
 
     def _ingest(self, files: list[tuple[str, Path]]) -> int:
         """
-        Purpose: Add the events of local segment files with new offsets.
-        Input: Segment keys and their local files, sorted by key.
-        Output: The number of new events.
-        Method:
-            1. Load each unseen file into the staged table. A file with invalid
-               contents is marked invalid and reported. Other errors propagate.
-            2. In one transaction, give each new event_id the next offset in
-               (segment, row) order, record conflicts and record the segments.
-            3. After the commit, advance the boundary that readers use.
+        Purpose: Commit one batch and release its temporary table.
+        Input: Up to INGEST_BATCH_FILES local segments in key order.
+        Output: The number of new events with committed offsets.
         """
+        assert 0 < len(files) <= INGEST_BATCH_FILES
         with self._lock:
+            self._writer.execute(STAGED)
             try:
                 loaded, invalid = self._stage(files)
-            except BaseException:
-                self._writer.execute("DELETE FROM staged")
-                raise
-            if not loaded and not invalid:
-                return 0
-            try:
-                self._writer.execute("BEGIN TRANSACTION")
-                self._writer.execute(INSERT_NEW, [self._high_water])
-                conflicts = self._writer.execute(FIND_CONFLICTS).fetchall()
-                if conflicts:
-                    self._writer.executemany("INSERT INTO conflicts VALUES (?, ?)", conflicts)
-                self._writer.executemany(
-                    "INSERT OR IGNORE INTO segments VALUES (?, ?)",
-                    [(key, "ok") for key in loaded] + [(key, "invalid") for key in invalid])
-                high_water = self._writer.execute(
-                    "SELECT coalesce(max(seq), 0) FROM events").fetchone()[0]
-                self._writer.execute("COMMIT")
-            except BaseException:
-                self._writer.execute("ROLLBACK")
-                raise
+                if not loaded and not invalid:
+                    return 0
+                return self._commit_staged(loaded, invalid)
             finally:
-                self._writer.execute("DELETE FROM staged")
-            added, self._high_water = high_water - self._high_water, high_water
-            self._seen.update(loaded + invalid)
+                self._writer.execute("DROP TABLE staged")
+
+    def _commit_staged(self, loaded: list[str], invalid: list[str]) -> int:
+        """
+        Purpose: Commit event offsets, conflicts, and segment status together.
+        Input: The valid and invalid segment keys from this batch.
+        Output: The number of new events, visible after the commit.
+        """
+        self._writer.execute("BEGIN TRANSACTION")
+        try:
+            added = self._writer.execute(INSERT_NEW, [self._high_water]).fetchone()[0]
+            conflicts = 0
+            # Only duplicate IDs require a comparison with stored payloads.
+            if added < self._writer.execute("SELECT count(*) FROM staged").fetchone()[0]:
+                conflicts = self._writer.execute(INSERT_CONFLICTS).fetchone()[0]
+            self._writer.executemany(
+                "INSERT OR IGNORE INTO segments VALUES (?, ?)",
+                [(key, "ok") for key in loaded] + [(key, "invalid") for key in invalid])
+            self._writer.execute("COMMIT")
+        except BaseException:
+            self._writer.execute("ROLLBACK")
+            raise
+        self._high_water += added
+        self._seen.update(loaded + invalid)
         if conflicts:
-            print(f"Backprop bucket kept the first copy of {len(conflicts)} conflicting "
+            print(f"Backprop bucket kept the first copy of {conflicts} conflicting "
                   "event IDs", file=sys.stderr, flush=True)
         return added
 
@@ -472,3 +522,9 @@ class BucketMirror:
     def _fetch_one(self, sql: str, parameters: list | None = None):
         with self._db.cursor() as cursor:
             return cursor.execute(sql, parameters or []).fetchone()[0]
+
+
+def _batches(items: Iterable[_T]) -> Iterator[list[_T]]:
+    source = iter(items)
+    while batch := list(islice(source, INGEST_BATCH_FILES)):
+        yield batch
