@@ -23,6 +23,9 @@ def add_commands(commands: Any) -> None:
                        help="Allowed coordinator hosts or CIDRs (repeat or comma-separate; default: deny all)")
     serve.add_argument("--webhook-secret-env", default="BACKPROP_WEBHOOK_SECRET",
                        help="Server environment variable for the coordinator signing key")
+    serve.add_argument(
+        "--cleanup-compacted", action="store_true",
+        help="Delete verified bucket sources after 7 days. Upgrade all readers first.")
     _add_bucket_options(serve)
     importer = commands.add_parser("import", help="Import journals into a local data directory or bucket")
     importer.add_argument("directory", help="Local backend data directory, or a gs:// or s3:// bucket URI")
@@ -37,6 +40,7 @@ def dispatch(args: Namespace) -> bool:
         from .bucket.server import serve_bucket
         serve_bucket(args.directory, host=args.host, port=args.port, cache_dir=args.cache_dir,
                      refresh_s=args.refresh_s, import_paths=args.import_journals,
+                     cleanup=args.cleanup_compacted,
                      webhook_allowlist=args.webhook_allowlist,
                      webhook_secret_env=args.webhook_secret_env)
         return True

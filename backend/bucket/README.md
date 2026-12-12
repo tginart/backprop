@@ -41,6 +41,8 @@ Stop requests go to their own prefix per training process
 | --- | --- |
 | `_backprop/installation.json` | The installation ID, which namespaces journal acknowledgements. |
 | `events/project=<p>/run_id=<r>/<time>-<sha256>.parquet` | Run events. |
+| `events/project=<p>/run_id=<r>/<day>~v1-<revision>-<sha256>.pack` | Immutable Parquet pack with original file names and row indexes. |
+| `events/project=<p>/run_id=<r>/<day>~packs.json` | Daily manifest with exact source coverage. |
 | `control/project=<p>/run_id=<r>/instance=<i>/<time>-<sha256>.parquet` | Stop requests for one training process. |
 | `runs/<run_id>/` | Mission Control canvas, heartbeat, and versioned knob commands and receipts in `control/`. |
 | `projects/<project>/canvases/<canvas_id>.json` | Saved project canvas. |
@@ -49,6 +51,10 @@ Stop requests go to their own prefix per training process
 | `~/.cache/backprop/bucket/<hash>/` | Each machine's object cache and the viewer's `mirror.duckdb`. |
 
 ## Installation and connection
+
+For automatic compaction install this checkout with `python -m pip install
+'.[bucket]'` or `python -m pip install '.[bucket,aws]'`. The pinned release
+below predates compaction.
 
 ```bash
 python -m pip install 'backprop-foundry[bucket] @ git+https://github.com/tginart/backprop.git@v0.1.11'        # GCS
@@ -79,11 +85,14 @@ can pin `bucket_id` to refuse a different installation at the same URI.
 
 Backprop holds no credentials. GCS uses Application Default Credentials
 (`gcloud auth application-default login`, a service account, or workload identity).
-S3 uses the standard boto3 credential chain. Nothing is ever overwritten or deleted, so
-writers and viewers need only these roles on the bucket or prefix:
+S3 uses the standard boto3 credential chain. Basic event publication and
+history reads use these roles on the bucket or prefix:
 
 - GCS: `roles/storage.objectCreator` and `roles/storage.objectViewer`.
 - S3: `s3:PutObject`, `s3:GetObject` and `s3:ListBucket`.
+
+See the [bucket setup guide](../../docs/bucket-backend.md) for additional
+permissions for compaction, optional cleanup and Mission Control.
 
 ## Operations
 
@@ -93,6 +102,44 @@ writers and viewers need only these roles on the bucket or prefix:
 - `backprop import URI JOURNALS…` imports offline journals into the bucket.
 - The cache directory can be deleted at any time. The next start rebuilds it
   from the bucket.
+
+### Automatic compaction
+
+`backprop serve` starts a separate worker after the initial mirror refresh.
+The worker runs immediately and hourly while the server runs. It groups
+uncovered event files by run and UTC day, excluding the current hour and
+future timestamps. It reuses the cache and fetches missing files. Control
+requests, artifacts and Mission Control keys stay outside the worker's scope.
+
+Each pack has at most 1,024 sources, 8 MiB of compressed input and output,
+and 16 MiB of canonical records. The worker uses one DuckDB thread, a 256 MB
+DuckDB memory limit and a private spill directory. These bounds apply to the
+pack job. The run list, daily metadata, individual object downloads and the
+mirror's permanent history still consume additional resources.
+
+1. Copy the original fields, source names and row numbers into Parquet.
+   Recompute each source's canonical SHA-256 in row order. Reject mismatches.
+2. Upload immutable packs, then append their exact coverage in one conditional
+   manifest update. GCS checks the generation, S3 checks the ETag and local
+   stores lock the directory and compare the previous digest. A failed upload
+   or lost race leaves the previous revision readable. The next pass retries.
+3. On a full scan, merge the manifest's source names with the raw file list.
+   Replay unseen keys in their original order, even if late uploads split a
+   pack. The mirror commits source identities, offsets and conflicts together.
+   Incremental polls still pick up new raw files. A bad pack checksum triggers
+   a retry from originals. An unreadable manifest or missing history fails the
+   refresh so the viewer cannot mark an incomplete cold scan ready.
+4. Retain originals by default. **Upgrade all readers before enabling
+   `--cleanup-compacted`.** After seven days the worker checks a fresh remote
+   pack and the exact source versions against their record digests. It deletes
+   only matching versions, with provider preconditions. It can also remove an
+   unreferenced proposal once another pack permanently owns that revision.
+   Committed packs and manifests must remain available.
+
+Run `PYTHONPATH=sdk python tools/benchmark_compaction.py --segments 720`
+to compare two independent cold caches on a one-hour synthetic run. The
+benchmark counts object requests and checks every record and offset. It
+measures local filesystem performance. Network latency depends on deployment.
 
 ### Hosted startup
 
@@ -153,16 +200,9 @@ under concurrent reads before increasing the DuckDB limit.
    charts. Namespace cursors by project and cache generation. After eviction,
    require a fresh snapshot before resuming live reads. Route older clients to
    the existing global offset API during migration.
-4. **Compact finished runs.** Write size-limited immutable Parquet packs under a
-   separate prefix. Preserve source segment and row order for duplicate resolution.
-   Verify record counts and content digests, then publish a per-run manifest
-   with a GCS generation precondition. Readers use the packs plus any uncovered
-   segments, including late uploads and resumed runs. Keep originals through
-   reader migration and the rollback window. A separate cleanup job can later
-   delete only verified, covered object generations.
 
 Roll out scoped reads first, compare them with the current mirror, then enable
-eviction and compaction. Exercise project switches, interrupted fills, concurrent
+eviction. Exercise project switches, interrupted fills, concurrent
 readers, late segments, and a project larger than the cache. Measure startup
 segment GETs (target zero), first-page latency, peak RSS, and total cache bytes.
 
@@ -171,7 +211,7 @@ segment GETs (target zero), first-page latency, peak RSS, and total cache bytes.
 - Dashboard freshness is about the SDK flush interval (5 s) + `--refresh-s`
   + the dashboard's 30 s poll.
 - Each SDK flush writes one small object per run, and an idle run writes one
-  per heartbeat (30 s). Compaction is future work.
+  per heartbeat (30 s). Packs reduce the number of cold reads.
 - Each refresh makes about 1 + projects + active runs list calls. A full
   sweep lists every run every five minutes.
 - Project-wide SDK reads (for example artifact lookups) list the whole project.
@@ -179,7 +219,7 @@ segment GETs (target zero), first-page latency, peak RSS, and total cache bytes.
 - The dashboard labels the source "Local". "Connect your code" exports the
   viewer's loopback connection, which writes through the viewer. Use the direct
   bucket connection for training jobs.
-- The S3 adapter is not tested. S3-compatible stores that ignore
+- S3-compatible stores that ignore
   `If-None-Match` break first-writer-wins artifact claims.
 
 ## Code layout
@@ -189,6 +229,8 @@ segment GETs (target zero), first-page latency, peak RSS, and total cache bytes.
 | `config.py` | URI parsing, connection validation, cache location. |
 | `objects.py` | GCS, S3 and `file://` adapters with create-only writes and retry-classified errors. |
 | `segments.py` | Bucket layout, installation identity, Parquet encode and decode. |
+| `compaction.py` | Background worker, pack verification, publication and optional cleanup. |
+| `packs.py` | Manifest validation, source coverage and verified pack downloads. |
 | `cache.py` | Shared on-disk cache of immutable objects. |
 | `mirror.py` | DuckDB mirror: incremental listing, dedupe, offsets, history queries. |
 | `store.py` | SDK store and the per-process stop request reader. |

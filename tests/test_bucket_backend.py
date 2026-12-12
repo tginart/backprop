@@ -865,6 +865,7 @@ class FakeGcsClient:
 
     def __init__(self) -> None:
         self.objects: dict[str, bytes] = {}
+        self.generations: dict[str, int] = {}
         self.lock = threading.Lock()
         self.failure: Exception | None = None
 
@@ -883,27 +884,44 @@ class FakeGcsBucket:
     def blob(self, name: str):
         return FakeGcsBlob(self.client, name)
 
+    def get_blob(self, name: str, **options):
+        if name in self.client.objects:
+            return self.blob(name)
+        return None
+
 
 class FakeGcsBlob:
     def __init__(self, client: FakeGcsClient, name: str) -> None:
         self.client, self.name = client, name
+        self.generation = client.generations.get(name)
 
     def upload_from_string(self, data, *, if_generation_match, **options):
         from google.api_core.exceptions import PreconditionFailed
-        assert if_generation_match == 0
         if self.client.failure is not None:
             raise self.client.failure
         with self.client.lock:
-            if self.name in self.client.objects:
-                raise PreconditionFailed("exists")
+            version = self.client.generations.get(self.name, 0)
+            if if_generation_match != (version if self.name in self.client.objects else 0):
+                raise PreconditionFailed("conflict")
             self.client.objects[self.name] = bytes(data)
+            self.client.generations[self.name] = version + 1
 
-    def download_as_bytes(self, **options):
-        from google.api_core.exceptions import NotFound
+    def download_as_bytes(self, *, if_generation_match=None, **options):
+        from google.api_core.exceptions import NotFound, PreconditionFailed
         with self.client.lock:
             if self.name not in self.client.objects:
                 raise NotFound("absent")
+            if (if_generation_match is not None
+                    and self.client.generations[self.name] != if_generation_match):
+                raise PreconditionFailed("conflict")
             return self.client.objects[self.name]
+
+    def delete(self, *, if_generation_match, **options):
+        from google.api_core.exceptions import PreconditionFailed
+        with self.client.lock:
+            if self.client.generations[self.name] != if_generation_match:
+                raise PreconditionFailed("conflict")
+            del self.client.objects[self.name]
 
 
 class FakeGcsPages:

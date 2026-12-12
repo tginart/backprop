@@ -163,6 +163,12 @@ class CloudObjectTests(unittest.TestCase):
             stub.add_client_error("put_object", "PreconditionFailed", http_status_code=412,
                                   expected_params=options)
             self.assertFalse(store.replace_version("run", b"v1", version))
+            delete = {**key, "IfMatch": '"tag"'}
+            stub.add_response("delete_object", {}, delete)
+            self.assertTrue(store.delete_version("run", version))
+            stub.add_client_error("delete_object", "PreconditionFailed",
+                                  http_status_code=412, expected_params=delete)
+            self.assertFalse(store.delete_version("run", version))
             stub.assert_no_pending_responses()
 
     def test_gcs_cas_pins_download_and_upload_to_generations(self) -> None:
@@ -185,6 +191,11 @@ class CloudObjectTests(unittest.TestCase):
         upload.side_effect = PreconditionFailed("concurrent create")
         self.assertFalse(store.replace_version("run", b"v0", None))
         self.assertEqual(upload.call_args.kwargs["if_generation_match"], 0)
+        delete = bucket.blob.return_value.delete
+        self.assertTrue(store.delete_version("run", 12))
+        self.assertEqual(delete.call_args.kwargs["if_generation_match"], 12)
+        delete.side_effect = PreconditionFailed("newer version")
+        self.assertFalse(store.delete_version("run", 12))
 
 
 class ApiTests(unittest.TestCase):

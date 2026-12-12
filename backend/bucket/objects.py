@@ -2,8 +2,8 @@
 Purpose: Give the bucket backend one small immutable object-store interface.
 Input: A gs://, s3:// or file:// installation URI.
 Output: Create-only writes, reads and listings with retry-classified errors.
-Note: Immutable event and artifact writes are create-only. Mission Control
-    uses conditional replacement on its separate mutable keys.
+Note: Mission Control and pack manifests use conditional replacement.
+    Pack cleanup can delete only the version that the caller verified.
 """
 from __future__ import annotations
 
@@ -135,6 +135,17 @@ class GcsObjects:
             raise self._wrap(error, "upload") from None
         return True
 
+    def delete_version(self, key: str, version: int) -> bool:
+        """Delete only the generation that the compactor verified."""
+        try:
+            self._bucket.blob(self.root + key).delete(
+                if_generation_match=version, timeout=DEFAULT_TIMEOUT_S)
+        except (self._exceptions.PreconditionFailed, self._exceptions.NotFound):
+            return False
+        except Exception as error:
+            raise self._wrap(error, "delete") from None
+        return True
+
     def put_create_only(self, key: str, *, data: bytes) -> bool:
         """
         Purpose: Create an object only if no object exists at the key.
@@ -220,6 +231,17 @@ class S3Objects:
             if _s3_status(error) in (409, 412):
                 return False
             raise self._wrap(error, "upload") from None
+        return True
+
+    def delete_version(self, key: str, version: str) -> bool:
+        """Delete only the object with the ETag from the verified read."""
+        try:
+            self._client.delete_object(Bucket=self.bucket, Key=self.root + key,
+                                       IfMatch=version)
+        except Exception as error:
+            if _s3_status(error) in (404, 409, 412):
+                return False
+            raise self._wrap(error, "delete") from None
         return True
 
     def put_create_only(self, key: str, *, data: bytes) -> bool:
@@ -318,6 +340,16 @@ class FileObjects:
             if self.read_version(key)[1] != version:
                 return False
             _write_durable(path, data)
+            return True
+
+    def delete_version(self, key: str, version: str) -> bool:
+        """Serialize cleanup with other changes to the same directory."""
+        from backprop.process_lock import exclusive_lock
+        path = self._path(key)
+        with (path.parent / ".mission.lock").open("a+b") as lock, exclusive_lock(lock):
+            if self.read_version(key)[1] != version:
+                return False
+            path.unlink()
             return True
 
     def put_create_only(self, key: str, *, data: bytes) -> bool:

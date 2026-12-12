@@ -17,6 +17,7 @@ import threading
 from backprop_backend.local.config import DEFAULT_PORT
 from backprop_backend.local.server import _Handler as LocalHandler, running_server
 from .cache import ObjectCache
+from .compaction import running_compactor
 from .config import cache_directory, canonical_uri
 from .objects import BucketError, open_object_store
 from .segments import ensure_installation
@@ -29,13 +30,14 @@ DEFAULT_REFRESH_S = 15.0
 def running_bucket_server(uri: str, *, host: str = "127.0.0.1", port: int = 0,
                           cache_dir: str | Path | None = None,
                           refresh_s: float = DEFAULT_REFRESH_S, webhook_allowlist=(),
+                          cleanup: bool = False,
                           webhook_secret_env="BACKPROP_WEBHOOK_SECRET",
                           ) -> Iterator[ThreadingHTTPServer]:
     """
     Purpose: Run a dashboard server over a bucket for the life of the context.
     Input: The installation URI, loopback address, cache directory and the
         interval between background refreshes.
-    Output: A live server. The mirror and its refresher stop at exit.
+    Output: A live server. The mirror, refresher and compactor stop at exit.
     Method:
         1. Read or create the installation identity.
         2. Open the persistent mirror and ingest the current bucket contents.
@@ -46,7 +48,8 @@ def running_bucket_server(uri: str, *, host: str = "127.0.0.1", port: int = 0,
     objects = open_object_store(uri)
     bucket_id = ensure_installation(objects)["bucket_id"]
     directory = cache_directory(uri, cache_dir)
-    mirror = BucketMirror(objects, ObjectCache(objects, directory), bucket_id=bucket_id,
+    cache = ObjectCache(objects, directory)
+    mirror = BucketMirror(objects, cache, bucket_id=bucket_id,
                           database_path=directory / "mirror.duckdb")
     try:
         print(f"Backprop bucket: reading {uri}", flush=True)
@@ -58,7 +61,8 @@ def running_bucket_server(uri: str, *, host: str = "127.0.0.1", port: int = 0,
                             webhook_secret_env=webhook_secret_env) as server:
             server.bucket_uri = uri
             mirror.start_refresher(refresh_s)
-            yield server
+            with running_compactor(cache, cleanup=cleanup):
+                yield server
     finally:
         # running_server also closes the mirror. A second close has no effect.
         mirror.close()
@@ -67,6 +71,7 @@ def running_bucket_server(uri: str, *, host: str = "127.0.0.1", port: int = 0,
 def serve_bucket(uri: str, *, host: str = "127.0.0.1", port: int = DEFAULT_PORT,
                  cache_dir: str | None = None, refresh_s: float = DEFAULT_REFRESH_S,
                  import_paths: list[str] | None = None, webhook_allowlist=(),
+                 cleanup: bool = False,
                  webhook_secret_env="BACKPROP_WEBHOOK_SECRET") -> None:
     """
     Purpose: Run the CLI dashboard over a bucket until the user stops it.
@@ -75,7 +80,8 @@ def serve_bucket(uri: str, *, host: str = "127.0.0.1", port: int = DEFAULT_PORT,
     """
     from backprop_backend.local.server import import_journals
     with running_bucket_server(uri, host=host, port=port, cache_dir=cache_dir,
-                               refresh_s=refresh_s, webhook_allowlist=webhook_allowlist,
+                               refresh_s=refresh_s, cleanup=cleanup,
+                               webhook_allowlist=webhook_allowlist,
                                webhook_secret_env=webhook_secret_env) as server:
         if import_paths:
             import_journals(server, import_paths)
