@@ -13,7 +13,7 @@ import csv
 from datetime import datetime, timezone
 import hashlib
 import io
-from itertools import islice
+from itertools import groupby, islice
 import json
 from pathlib import Path
 import re
@@ -26,6 +26,7 @@ import uuid
 from backprop_backend.local.queries import translate_query
 from backprop_backend.records import FIELDS, RecordConflict, canonical_record
 from .objects import dependency
+from .packs import Pack, fetch_pack, read_packs
 from .segments import COLUMNS, run_prefix, time_key, utc_now, write_records
 
 
@@ -149,15 +150,14 @@ class BucketMirror:
             installation_wide = project is None and run_id is None
             force_full = installation_wide and not self.history_ready
             directories = self._run_directories(project, run_id)
-            keys = (key for directory in directories
-                    for key in self._new_keys(directory, now, force_full=force_full))
+            sources = (source for directory in directories
+                       for source in self._new_keys(directory, now, force_full=force_full))
             added = 0
             try:
-                for batch in _batches(keys):
+                for pack, group in groupby(sources, key=lambda item: item[1]):
                     if self._stop_refresh.is_set():
                         return added
-                    files = self._cache.fetch_many(batch)
-                    added += self._ingest([(key, files[key]) for key in batch])
+                    added += self._ingest_group(pack, (key for key, _ in group))
             except BaseException:
                 # The listing may already have advanced past an old, uncommitted key.
                 self._runs.clear()
@@ -393,11 +393,12 @@ class BucketMirror:
                     return
                 yield from sorted(self._objects.list(prefix, delimiter="/")[1])
 
-    def _new_keys(self, directory: str, now: float, *, force_full: bool) -> list[str]:
+    def _new_keys(self, directory: str, now: float, *,
+                  force_full: bool) -> list[tuple[str, Pack | None]]:
         """
         Purpose: List the unseen segment keys of one run directory.
         Input: A run directory, the reader's time, and whether to list every key.
-        Output: Unseen .parquet keys.
+        Output: Unseen source keys and their optional packs, in source order.
         Note: The lookback start uses this reader's clock, not writer clocks.
             The full sweep catches uploads that finish after the lookback.
         """
@@ -413,22 +414,83 @@ class BucketMirror:
             moment = datetime.fromtimestamp(state["listed_at"] - LISTING_SKEW_S, timezone.utc)
             start = directory + time_key(moment)
         keys, _ = self._objects.list(directory, start_offset=start)
-        new = [key for key in keys if key.endswith(".parquet") and key not in self._seen]
+        packs = {}
+        if is_full and directory.startswith("events/"):
+            # A new revision must add an immutable pack. Never cache an
+            # uncommitted proposal as evidence of a successful publication.
+            known = state.get("packs", set()) if state else set()
+            if not known or any(k.endswith(".pack") and k not in known for k in keys):
+                packs = read_packs(self._objects, keys)
+                known = {pack.key for pack in packs.values()}
+        new = {k for k in keys if k.endswith(".parquet") and k not in self._seen}
+        new.update(k for k in packs if k not in self._seen)
         if state is None:
             # A warm cache can already contain every segment of an active run.
             cutoff = datetime.fromtimestamp(now - ACTIVE_RUN_S - LISTING_SKEW_S,
                                             timezone.utc)
             recent_prefix = directory + time_key(cutoff)
             recent = any(key >= recent_prefix and key.endswith(".parquet")
-                         for key in reversed(keys))
+                         for key in reversed(keys)) or any(k >= recent_prefix for k in packs)
             state = {"full_at": now, "new_at": now if recent else 0.0}
         if is_full:
             state["full_at"] = now
+            if directory.startswith("events/"):
+                state["packs"] = known
         state["listed_at"] = now
         if new:
             state["new_at"] = now
         self._runs[directory] = state
-        return sorted(new)
+        return [(key, packs.get(key)) for key in sorted(new)]
+
+    def _ingest_group(self, pack: Pack | None, keys: Iterator[str]) -> int:
+        """
+        Purpose: Read one range of a pack or consecutive original segments.
+        Input: An optional pack and the source keys in this range.
+        Output: The number of new events. Missing originals make fallback fail.
+        """
+        if pack is not None:
+            try:
+                path = fetch_pack(self._cache, pack)
+            except (FileNotFoundError, ValueError) as error:
+                print(f"Backprop pack unavailable, retry originals: {error}",
+                      file=sys.stderr, flush=True)
+            else:
+                return self._ingest_pack(path, list(keys))
+        added = 0
+        for batch in _batches(keys):
+            if self._stop_refresh.is_set():
+                break
+            files = self._cache.fetch_many(batch)
+            added += self._ingest([(key, files[key]) for key in batch])
+        return added
+
+    def _ingest_pack(self, path: Path, keys: list[str]) -> int:
+        """
+        Purpose: Stage a consecutive range of original keys from one pack.
+        Input: A verified pack and the source keys in this range.
+        Output: The number of new events. The commit records original keys.
+        Note: A late upload can split a pack into several ranges. Process the
+            ranges in key order so the first record still wins each conflict.
+        """
+        with self._lock:
+            pending = [key for key in keys if key not in self._seen]
+            if not pending:
+                return 0
+            prefix = pending[0].rsplit("/", 1)[0] + "/"
+            names = [key[len(prefix):] for key in pending]
+            self._writer.execute(STAGED)
+            try:
+                self._writer.execute(
+                    f"INSERT INTO staged SELECT ? || source, row_index, {FIELDS} "
+                    "FROM read_parquet(?, hive_partitioning = false) "
+                    "WHERE source IN (SELECT unnest(?))", [prefix, str(path), names])
+                count = self._writer.execute(
+                    "SELECT count(DISTINCT segment) FROM staged").fetchone()[0]
+                if count != len(pending):
+                    raise ValueError(f"Incomplete bucket pack: {path.name}")
+                return self._commit_staged(pending, [])
+            finally:
+                self._writer.execute("DROP TABLE staged")
 
     def _ingest(self, files: list[tuple[str, Path]]) -> int:
         """
@@ -460,9 +522,11 @@ class BucketMirror:
             # Only duplicate IDs require a comparison with stored payloads.
             if added < self._writer.execute("SELECT count(*) FROM staged").fetchone()[0]:
                 conflicts = self._writer.execute(INSERT_CONFLICTS).fetchone()[0]
-            self._writer.executemany(
-                "INSERT OR IGNORE INTO segments VALUES (?, ?)",
-                [(key, "ok") for key in loaded] + [(key, "invalid") for key in invalid])
+            for keys, status in ((loaded, "ok"), (invalid, "invalid")):
+                if keys:
+                    self._writer.execute(
+                        "INSERT OR IGNORE INTO segments SELECT unnest(?), ?",
+                        [keys, status])
             self._writer.execute("COMMIT")
         except BaseException:
             self._writer.execute("ROLLBACK")

@@ -40,15 +40,19 @@ class ObjectCache:
         with ThreadPoolExecutor(max_workers=min(DOWNLOAD_WORKERS, len(keys))) as workers:
             return dict(zip(keys, workers.map(self.fetch, keys)))
 
+    def cached_path(self, key: str) -> Path:
+        """Return the local path without a bucket request."""
+        return self._path("objects", key)
+
     def fetch(self, key: str) -> Path:
-        path = self._path("objects", key)
+        path = self.cached_path(key)
         if not path.is_file():
             self.store(key, self.objects.get(key))
         return path
 
     def store(self, key: str, data: bytes) -> Path:
         """Save bytes that this process already has, for example its own writes."""
-        path = self._path("objects", key)
+        path = self.cached_path(key)
         _write_atomic(path, data)
         return path
 

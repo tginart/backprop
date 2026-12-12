@@ -114,8 +114,8 @@
     },
     {
       "path": "backend/bucket/README.md",
-      "bytes": 10093,
-      "sha256": "31e5c27b7ff53eafdd17c3407fa3602fd4db7bbe4f2ca241657680f2a52acadc"
+      "bytes": 12656,
+      "sha256": "7004bebdbf7772eff33c0eeacd3cf6862a75ba2158789798ce9838c9084373b1"
     },
     {
       "path": "backend/bucket/__init__.py",
@@ -129,8 +129,13 @@
     },
     {
       "path": "backend/bucket/cache.py",
-      "bytes": 3077,
-      "sha256": "ac2603476a2d530dced951bcc3c9bbd03ce5030233c647facb2bcd878164b95c"
+      "bytes": 3217,
+      "sha256": "ed51964b502e99682a3e45925048d7f7222eb2fae16ec3f61bcabab37e9182d8"
+    },
+    {
+      "path": "backend/bucket/compaction.py",
+      "bytes": 12178,
+      "sha256": "5033dd740afb333c88a09a66b9702d37c0c0ff90fea6badbd7501307f207c837"
     },
     {
       "path": "backend/bucket/config.py",
@@ -139,13 +144,18 @@
     },
     {
       "path": "backend/bucket/mirror.py",
-      "bytes": 23961,
-      "sha256": "1c5458c465b8a2b0545650d07c1ff1a070db528c5a7d81477eb65184e4e1bf28"
+      "bytes": 27255,
+      "sha256": "0b02926f95cef63d34eca3384ba08453a8cbb7d02300cae1ced538ef509c6fe8"
     },
     {
       "path": "backend/bucket/objects.py",
-      "bytes": 17102,
-      "sha256": "537dae2bd363d74eed4094a1e713f7174946a0f53df534610be03754b8044efd"
+      "bytes": 18520,
+      "sha256": "eae6e4e6afba6a24ee2f3054eedeea9fc8a3fe8c264e5268e985ffb3004feef4"
+    },
+    {
+      "path": "backend/bucket/packs.py",
+      "bytes": 4146,
+      "sha256": "2024cbe7ca3589a24593940f7570e2b39c8d6ed375e41a7a2265b9ff046d2b73"
     },
     {
       "path": "backend/bucket/segments.py",
@@ -154,8 +164,8 @@
     },
     {
       "path": "backend/bucket/server.py",
-      "bytes": 4823,
-      "sha256": "476d3f1b8ea7d3e37d4a877ad2216cd3b3a2c5febd26f126995185cb46ce9394"
+      "bytes": 5091,
+      "sha256": "dab31a129273b512723a6d49d24531be278b0494469515748ddb24fef72b82f2"
     },
     {
       "path": "backend/bucket/store.py",
@@ -164,8 +174,8 @@
     },
     {
       "path": "backend/cli.py",
-      "bytes": 3735,
-      "sha256": "1e5f70e938cceab0bfee64db8fef78acb33be07490aa9560221b710f9961de9f"
+      "bytes": 3952,
+      "sha256": "44db4c190ad08a3c03dffea6eb9c086ed92eeb91f1f5b7955652344b82b1f41a"
     },
     {
       "path": "backend/connection.py",
@@ -424,8 +434,8 @@
     },
     {
       "path": "docs/bucket-backend.md",
-      "bytes": 3035,
-      "sha256": "0559a9f42e10e2ecead80f0eafa50f3fd214b9e3322bee285eb8bbd2f05949ac"
+      "bytes": 4845,
+      "sha256": "446268bf5a2bf10a51284c284671af137490db4dec69f6dad2e115df00a06942"
     },
     {
       "path": "docs/compatibility.md",
@@ -2649,8 +2659,13 @@
     },
     {
       "path": "tests/test_bucket_backend.py",
-      "bytes": 47397,
-      "sha256": "9186596890fbc4a9f97ded54eae5dcab467805fa164e4a3bdaf116d0df53de0d"
+      "bytes": 48333,
+      "sha256": "112a67ee2673ae01b68b987cab3413e9f6ed922485317b3587a135b7ba966010"
+    },
+    {
+      "path": "tests/test_bucket_compaction.py",
+      "bytes": 15892,
+      "sha256": "a250811e88fbb5e69aa31509bd303768354643ac2886cfea4003c92a75872c1f"
     },
     {
       "path": "tests/test_capture_diagnostics.py",
@@ -2999,8 +3014,8 @@
     },
     {
       "path": "tests/test_mission_control.py",
-      "bytes": 22550,
-      "sha256": "1e6dc2fe5850dc8577f5a056f61e72af75498dc3e6b902b235cabf203a3ce781"
+      "bytes": 23250,
+      "sha256": "9c59551efad544f81ceea13a23d8716eb1da22f835dd9e0b9e6381fc50e48e59"
     },
     {
       "path": "tests/test_model_use.py",
@@ -3816,6 +3831,11 @@
       "path": "tools/benchmark_bucket.py",
       "bytes": 5130,
       "sha256": "aaaf441b006030d9ecda276086d144cc9f29348fd8a18ec7c7e31fb5fce49c5e"
+    },
+    {
+      "path": "tools/benchmark_compaction.py",
+      "bytes": 4004,
+      "sha256": "2cca1ab73c9b3591564f1cb3ce186c983a04e8b322fc49f08f2bf1257be4b9ae"
     },
     {
       "path": "tools/benchmark_gcp.py",
