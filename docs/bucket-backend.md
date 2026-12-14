@@ -6,13 +6,9 @@ See the [bucket backend README](../backend/bucket/README.md) for the architectur
 
 ## 1. Install
 
-The pinned release below predates automatic compaction. To use compaction,
-install this checkout with `python -m pip install '.[bucket]'` or
-`python -m pip install '.[bucket,aws]'`.
-
 ```bash
-python -m pip install 'backprop-foundry[bucket] @ git+https://github.com/tginart/backprop.git@v0.1.11'        # GCS
-python -m pip install 'backprop-foundry[bucket,aws] @ git+https://github.com/tginart/backprop.git@v0.1.11'    # S3
+python -m pip install 'backprop-foundry[bucket] @ git+https://github.com/tginart/backprop.git@v0.1.12'        # GCS
+python -m pip install 'backprop-foundry[bucket,aws] @ git+https://github.com/tginart/backprop.git@v0.1.12'    # S3
 ```
 
 ## 2. Grant access

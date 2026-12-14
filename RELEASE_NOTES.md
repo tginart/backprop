@@ -1,5 +1,18 @@
 # Release notes
 
+## 0.1.12
+
+For GCS and S3 buckets, `backprop serve` now combines small event files from
+completed UTC hours into verified Parquet packs in the background. In a local
+benchmark with 720 files, a cold refresh needed just two object reads instead
+of 720. All records and stream offsets matched. The SDK still flushes every
+five seconds. [PR 25](https://github.com/tginart/backprop/pull/25)
+
+Backprop keeps the original files by default. **Upgrade every viewer and SDK
+that reads history before you enable `--cleanup-compacted`.** This option
+deletes verified originals after seven days.
+[Bucket permissions and cleanup](docs/bucket-backend.md#automatic-compaction)
+
 ## 0.1.11
 
 Bucket backfills now download and commit up to 16 Parquet segments at a time.
