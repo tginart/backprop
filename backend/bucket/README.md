@@ -52,13 +52,9 @@ Stop requests go to their own prefix per training process
 
 ## Installation and connection
 
-For automatic compaction install this checkout with `python -m pip install
-'.[bucket]'` or `python -m pip install '.[bucket,aws]'`. The pinned release
-below predates compaction.
-
 ```bash
-python -m pip install 'backprop-foundry[bucket] @ git+https://github.com/tginart/backprop.git@v0.1.11'        # GCS
-python -m pip install 'backprop-foundry[bucket,aws] @ git+https://github.com/tginart/backprop.git@v0.1.11'    # S3
+python -m pip install 'backprop-foundry[bucket] @ git+https://github.com/tginart/backprop.git@v0.1.12'        # GCS
+python -m pip install 'backprop-foundry[bucket,aws] @ git+https://github.com/tginart/backprop.git@v0.1.12'    # S3
 ```
 
 Training jobs select the backend with environment variables or a connection file:
