@@ -61,7 +61,18 @@ export function replaceView(root, html) {
     vegas.delete(next.dataset.vegaKey);next.replaceWith(prior);
   }
   for (const prior of root.querySelectorAll('[data-plotly-key]')) prior.dispatchEvent(new Event('backprop:dispose'));
-  root.replaceChildren(template.content);
+  // Detaching a live iframe destroys its document and private message port.
+  const dashboard = root.querySelector('[data-dashboard-root]');
+  const slot = dashboard && template.content.querySelector('[data-dashboard-root]');
+  if (slot && root.moveBefore && slot.dataset.dashboardRoot === dashboard.dataset.dashboardRoot) {
+    const previous = [...root.childNodes];
+    root.append(template.content);
+    slot.parentNode.moveBefore(dashboard, slot);
+    slot.remove();
+    previous.forEach(node => node.remove());
+  } else {
+    root.replaceChildren(template.content);
+  }
   for (const [player, state] of players) {
     const restore = () => {
       player.removeEventListener('loadedmetadata', restore);

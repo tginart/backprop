@@ -21,13 +21,31 @@ table. These are views of one project, not separate stores.
   points, which show a dot; values between them are labeled Interpolated. Arrow
   keys inspect recorded points. Legends toggle individual series. Charts support
   zoom, reset, fullscreen and exports.
-- Open a run name for Charts, Overview, Logs, Files, Artifacts and Trajectories.
+- Open a run name for Charts, Overview, Logs, Files, Artifacts, Trajectories
+  and Dashboards.
   Local and bucket dashboards also offer Mission Control. Returning to the
   project preserves the previous exploration state.
 
 Run visibility, filters and other exploration preferences belong to **this browser**.
 The project workspace has an automatic layout. To save a custom layout for a run
 or reuse it across runs in the same project, use Mission Control.
+
+## Dashboards
+
+Open a run and select **Dashboards**. Choose a project template under
+**Dashboard**. The tab shows the run file it expects and the time of its
+last update. The **Revision** menu defaults to the run's pin or the latest
+revision. Preview an earlier revision here without changing anyone's default.
+Reload the page to return to the saved default.
+
+The tab waits for the job or collector to publish its JSON file. It follows the
+workspace's 30-second refresh interval, pause control and manual refresh.
+If a new file fails to load or parse, the previous report stays visible with a
+warning. The next refresh retries it. An unavailable pin shows an error until
+the revision arrives or you choose another revision.
+
+See [SDK setup](python-api-support.md#dashboards) and the
+[two-run example](../examples/dashboard.py).
 
 ## Mission Control
 
@@ -74,7 +92,8 @@ projects offer Python connection instructions.
 Foundry sign-in uses Foundry permissions. GCP sign-in uses Google identity and the
 installation allowlist. The local loopback server requires no sign-in. Project/entity
 names are namespaces, not separate authorization boundaries within one installation.
-Logged HTML runs in a script-disabled sandbox. External map resources follow the
+Logged HTML runs in a script-disabled sandbox. Registered dashboard templates
+run scripts automatically in a separate sandbox. External map resources follow the
 operator's origin policy; backend credentials are not sent to providers. See
 [dependency security](dependency-security.md).
 

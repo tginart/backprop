@@ -487,6 +487,12 @@ class Run(Displayable):
         self._write("run_state", {"state": state})
         return True
 
+    def pin_dashboard(self, schema: str, *, revision: str) -> None:
+        """Set a dashboard pin on an existing run without a lifecycle event."""
+        from ...dashboards import dashboard_pin
+
+        self._write("dashboard_pin", dashboard_pin(schema, revision))
+
     @normalize_exceptions
     def upload_file(self, path, root="."):
         source, base = Path(path).resolve(), Path(root).resolve()

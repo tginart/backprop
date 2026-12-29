@@ -418,6 +418,59 @@ request was already sent. Acknowledgment means that the callback ran; the primar
 controls the experiment's final state. A process missing from the current snapshot needs
 a later call, and the browser's stop dialog reports the primary process's request.
 
+## Dashboards
+
+Register a single UTF-8 HTML file once per project, before any run starts.
+Use `entity/project` to specify the owner explicitly. The job or collector
+publishes complete JSON snapshots at the registered path in each run.
+
+```python
+import json
+from pathlib import Path
+
+import backprop
+
+api = backprop.Api()
+revision = api.register_dashboard(
+    project="training",
+    schema="rl-run-report@v1",
+    html_path="report_ui.html",
+    data_file="report_data.json",
+)
+
+with backprop.init(project="training") as run:
+    run.pin_dashboard("rl-run-report@v1", revision=revision)  # Optional
+    report = {"meta": {"name": run.name}, "rounds": [
+        {"round": 1, "metrics": {"Loss": 0.8}},
+        {"round": 2, "metrics": {"Loss": 0.5}},
+    ]}
+    path = Path("report_data.json")
+    path.write_text(json.dumps(report), encoding="utf-8")
+    run.save(path, policy="now")
+```
+
+Call `run.save(..., policy="now")` again after each update. A separate collector
+can call `api.run("team/training/RUN_ID").upload_file("report_data.json")`.
+The path must match the saved file name relative to `base_path` or `root`.
+
+The [example template](../examples/report_ui.html) defines a global
+`renderReport(data)` function. Backprop passes the parsed JSON to it each time
+the file changes. Update the document in place or return a new DOM node.
+Include scripts, styles and assets in the HTML. Backprop runs the scripts
+automatically in a sandbox and handles authenticated file reads outside it.
+Treat JSON values as data. Use `textContent` for user-supplied text.
+
+The schema ID names your JSON contract. Backprop checks JSON syntax and leaves
+field validation to the template. Use a new schema ID and file path for an
+incompatible format. For a compatible UI change, call `register_dashboard` again
+with the same schema and path. It returns a `sha256-…` revision ID derived from
+the HTML bytes. Identical HTML keeps the same ID.
+
+Unpinned runs follow the latest publication. To set or change a pin on an
+existing run, call `api.run("team/training/RUN_ID").pin_dashboard(schema,
+revision=revision)`. The [revision picker](interface.md#dashboards) lets a
+viewer preview any published revision without a write.
+
 ## Mission Control
 
 These Backprop extensions work with a local server connection or a direct bucket

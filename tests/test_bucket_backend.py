@@ -824,6 +824,21 @@ class ServerTests(BucketTestCase):
         self.assertEqual(headers["X-Backprop-End-Offset"], "2")
         self.assertEqual(len(content.decode().strip().splitlines()), 3)
 
+    def test_dashboard_template_reaches_the_bucket_viewer(self) -> None:
+        path = self.root / "report.html"
+        path.write_text("<script>function renderReport(data) {}</script>")
+        api = backprop.Api._from_store(self.store)
+        revision = api.register_dashboard(project="team/project", schema="run@v1",
+                                          html_path=path, data_file="report.json")
+        events = self.store.read_events(project="project", run_id="__project__")
+        self.assertEqual(events[0]["payload"]["revision"], revision)
+        blob = events[0]["payload"]["template"]["path"]
+        files = "/api/v2/datasets/ri.foundry.local.dataset.media/files/"
+        content, _ = self.call(f"{files}{blob}/content?branchName=master")
+        self.assertEqual(content, path.read_bytes())
+        _, headers = self.call("/dashboard-frame.html")
+        self.assertIn("sandbox allow-scripts", headers["Content-Security-Policy"])
+
     def test_new_bucket_events_appear_after_a_refresh(self) -> None:
         self.store.publish([event("c", step=3)])
         for _ in range(100):

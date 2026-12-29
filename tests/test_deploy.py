@@ -36,6 +36,7 @@ ASSETS.update({"plotly-resources.mjs", "plotly-strict-3.6.0.min.js", "plotly-map
                "plotly-map-hybrid.json", "plotly-map-LICENSE.txt", "plotly-topology-provenance.json"})
 ASSETS.update({"history-completeness.mjs", "view-state.mjs", "vega-provenance.json"})
 ASSETS.update({"mission-control.mjs", "mission-editor.mjs", "mission-widgets.mjs"})
+ASSETS.update({"dashboard-frame.html", "dashboards.mjs"})
 ASSETS.update({"experience.mjs", "chart-series.mjs", "workspace-store.mjs", "workspace-session.mjs",
                "panel-catalog.mjs", "panel-bank.mjs", "project-pages.mjs", "run-comparer.mjs", "chart-defaults.mjs"})
 ASSETS.update({"atif.mjs", "atif-schema.json", "trajectories.mjs", "trajectory-view.mjs", "trajectory-browser.mjs"})

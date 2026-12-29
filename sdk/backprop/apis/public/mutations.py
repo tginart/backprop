@@ -53,6 +53,9 @@ class MutationWriter:
             if retry: return
             events = self._sink.read_events(entity=self.entity, project=self.project,
                 run_id=None if kind.startswith("artifact_") or kind == "collection_update" else self.id)
+            if kind == "dashboard_register":
+                from ...dashboards import check_binding
+                check_binding(events, payload)
             if events:
                 self._last_time = max(self._last_time, *(datetime.fromisoformat(e["timestamp"].replace("Z", "+00:00")) for e in events))
             encoder = Encoder(self._journal.stage_file)

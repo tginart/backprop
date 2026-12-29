@@ -43,6 +43,7 @@ const eventJSON = value => JSON.stringify(value, (_key, item) =>
 export function normalizeEvents(input) {
   const seen = new Set(), identities = new Map();
   const runs = new Map();
+  const dashboards = new Map();
   const issues = [];
   const globalIssues = [], issuesByProject = Object.create(null);
   // Keep unknown formats explicit, but only warn in their owning project.
@@ -74,6 +75,10 @@ export function normalizeEvents(input) {
     const { _index, ...record } = event;
     identities.set(event.event_id, eventJSON(record));
     if (event.event_id) seen.add(event.event_id);
+    if (event.type === 'dashboard_register') {
+      registerDashboard(dashboards, event, addIssues);
+      continue;
+    }
     if (['project_create', 'collection_update', 'custom_chart'].includes(event.type)) continue;
     if (!event.run_id) { addIssues(event, ['An event is missing its run ID.']); continue; }
     const key = runKey(event);
@@ -105,6 +110,11 @@ export function normalizeEvents(input) {
       else for (const artifact of p.artifacts) appendArtifact(run, artifact, event.timestamp, eventIssues);
     }
     switch (event.type) {
+      case 'dashboard_pin':
+        if (typeof p.schema === 'string' && typeof p.revision === 'string') {
+          (run.dashboardPins ??= new Map()).set(p.schema, p.revision);
+        } else eventIssues.push('Invalid dashboard pin.');
+        break;
       case 'knob_event': run.knobEvents.push(p); break;
       case 'mission_event': run.missionEvents.push(p); break;
       case 'mission_phase':
@@ -308,9 +318,42 @@ export function normalizeEvents(input) {
   const started = new Set(events.filter(event => event.type === 'run_start').map(runKey));
   const disabled = new Set(events.filter(event => event.type === 'artifact' && event.payload.logging_disabled).map(runKey));
   for (const run of values) if (disabled.has(run.key) && !started.has(run.key)) run.state = 'disabled';
-  const projects = [...new Map([...values, ...events.filter(event => event.type === 'project_create')].map(run => [projectKey(run), { id: projectKey(run), name: run.project, entity: run.entity || '' }])).values()];
-  return { runs: values, projects, issues: [...new Set(issues)], globalIssues: [...new Set(globalIssues)],
+  const declarations = events.filter(event => event.type === 'project_create' ||
+    (event.type === 'dashboard_register' && dashboards.has(projectKey(event))));
+  const projects = [...new Map([...values, ...declarations].map(run =>
+    [projectKey(run), { id: projectKey(run), name: run.project, entity: run.entity || '' }])).values()];
+  return { runs: values, projects, dashboards, issues: [...new Set(issues)], globalIssues: [...new Set(globalIssues)],
     issuesByProject: Object.fromEntries(Object.entries(issuesByProject).map(([key, values]) => [key, [...new Set(values)]])), eventCount: seen.size || events.length };
+}
+
+/**
+ * Purpose: Keep the version history outside the run list.
+ * Input: A project catalog and one registration in event order.
+ * Output: A unique revision per digest. The last publication selects latest.
+ */
+function registerDashboard(catalog, event, addIssues) {
+    const {schema, data_file: dataFile, template, revision} = event.payload || {};
+    if (event.run_id !== '__project__' || typeof schema !== 'string' ||
+        !/^[\w.-]+@v[1-9][0-9]*$/.test(schema) ||
+        typeof dataFile !== 'string' || !dataFile.endsWith('.json') ||
+        !/^[a-f0-9]{64}$/.test(template?.sha256) ||
+        revision !== 'sha256-' + template.sha256) {
+        addIssues(event, ['Invalid dashboard registration.']);
+        return;
+    }
+    const key = projectKey(event);
+    if (!catalog.has(key)) catalog.set(key, new Map());
+    const project = catalog.get(key);
+    if (!project.has(schema)) {
+        project.set(schema, {schema, dataFile, revisions: new Map()});
+    }
+    const dashboard = project.get(schema);
+    if (dashboard.dataFile !== dataFile) {
+        addIssues(event, [`Conflicting JSON path for dashboard ${schema}.`]);
+        return;
+    }
+    dashboard.revisions.set(revision, {template, timestamp: event.timestamp});
+    dashboard.latest = revision;
 }
 
 /** Keep each emitted immutable artifact version once inside its owning run.

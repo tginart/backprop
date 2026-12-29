@@ -367,7 +367,12 @@ class _Handler(BaseHTTPRequestHandler):
         content_type = mimetypes.guess_type(name)[0] or "application/octet-stream"
         if name.endswith((".mjs", ".js")):
             content_type = "text/javascript"
-        self._send(asset.read_bytes(), content_type=content_type)
+        # The frame has its own restrictive resource policy in the static HTML.
+        # Only this fixed bootstrap page can execute inline template scripts.
+        headers = {}
+        if name == "dashboard-frame.html":
+            headers["Content-Security-Policy"] = "frame-ancestors 'self'; sandbox allow-scripts"
+        self._send(asset.read_bytes(), content_type=content_type, headers=headers)
 
     def _json_body(self) -> dict:
         body = json.loads(self._body(MAX_JSON_BYTES, "application/json"))

@@ -21,6 +21,8 @@
   "chart-series.mjs",
   "charts.mjs",
   "console-view.mjs",
+  "dashboard-frame.html",
+  "dashboards.mjs",
   "europe_110m.json",
   "europe_50m.json",
   "experience.mjs",
