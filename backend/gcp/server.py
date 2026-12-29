@@ -137,7 +137,7 @@ class _Handler(HttpHandler):
         Input: Complete response bytes and the existing response options.
         Output: A bounded response or a chunked response with correct range metadata.
         """
-        headers = {**options.pop("headers", {}), "Content-Security-Policy": GOOGLE_CSP,
+        headers = {"Content-Security-Policy": GOOGLE_CSP, **options.pop("headers", {}),
                    "Cross-Origin-Opener-Policy": "same-origin-allow-popups"}
         if len(data) <= 8 * 1024 * 1024:
             super()._send(data, headers=headers, **options)

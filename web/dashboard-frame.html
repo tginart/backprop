@@ -1,0 +1,73 @@
+<!doctype html>
+<!--
+Purpose: Execute one registered HTML revision in an opaque, script-only frame.
+Input: A private port from the Backprop parent, then HTML and JSON snapshots.
+Output: The interactive report and a success or error message for each update.
+-->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'">
+    <meta name="referrer" content="no-referrer">
+    <title>Backprop dashboard</title>
+</head>
+<body>
+<script>
+(() => {
+    'use strict';
+
+    // A direct visit or a frame with same-origin privileges must stay inert.
+    if (parent === window || window.origin !== 'null') return;
+    window.addEventListener('message', connect);
+
+    function connect(event) {
+        if (event.source !== parent || event.origin !== location.origin ||
+            event.data !== 'backprop:dashboard' || event.ports.length !== 1) return;
+        window.removeEventListener('message', connect);
+        const [port] = event.ports;
+        port.onmessage = async ({data: message}) => {
+            try {
+                if (message.html !== undefined) await install(message.html);
+                if (typeof renderReport !== 'function') {
+                    throw new Error('The template must define renderReport(data).');
+                }
+                const result = await renderReport(message.data);
+                if (result instanceof Node && !result.isConnected) {
+                    document.body.replaceChildren(result);
+                }
+                port.postMessage({id: message.id});
+            } catch (error) {
+                port.postMessage({id: message.id, error: String(error)});
+            }
+        };
+        port.postMessage({ready: true});
+    }
+
+    /**
+     * Purpose: Load a complete HTML template without a navigation.
+     * Input: The verified document text. JSON never enters the HTML parser.
+     * Output: A report document with inline scripts active in source order.
+     */
+    async function install(html) {
+        const page = new DOMParser().parseFromString(html, 'text/html');
+        page.querySelectorAll('base, meta[http-equiv]').forEach(node => node.remove());
+        const scripts = [...page.querySelectorAll('script')];
+        document.documentElement.replaceWith(page.documentElement);
+        // Scripts from DOMParser are inert. Recreate only inline scripts here.
+        for (const original of scripts) {
+            if (original.hasAttribute('src')) throw new Error('Embed scripts in the HTML file.');
+            const script = document.createElement('script');
+            for (const {name, value} of original.attributes) script.setAttribute(name, value);
+            script.textContent = original.textContent;
+            const loaded = script.type === 'module' && new Promise((resolve, reject) => {
+                script.onload = resolve;
+                script.onerror = () => reject(new Error('Dashboard module failed to load.'));
+            });
+            original.replaceWith(script);
+            if (loaded) await loaded;
+        }
+    }
+})();
+</script>
+</body>
+</html>

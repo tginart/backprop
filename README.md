@@ -59,6 +59,15 @@ The installed CLI includes the dashboard assets and needs no source checkout.
 See [local setup, journal import, and backup/restore](docs/local-backend.md) and
 [backend verification](docs/backend-verification.md).
 
+### Run dashboards
+
+Register a self-contained HTML template with `Api.register_dashboard()` before
+training. Each job saves its own JSON file. The run's **Dashboards** tab calls
+`renderReport(data)` as the file changes. Preview earlier template revisions or
+pin a revision per run with `run.pin_dashboard()`. See the
+[SDK guide](docs/python-api-support.md#dashboards) and
+[interactive example](examples/README.md#try-run-dashboards).
+
 ### Mission Control
 
 Open a run in `backprop serve` and select **Mission Control**. The

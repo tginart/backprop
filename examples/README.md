@@ -7,6 +7,7 @@ SDK and your configured local or Foundry installation. They do not provision Fou
 | --- | --- | --- | --- |
 | [local_smoke.py](local_smoke.py) | One command starts the local dashboard, live metrics, table, Plotly and verified artifact download | Local server | None beyond the SDK |
 | [mission_control.py](mission_control.py) | A live canvas with four widgets and three trainer-defined knobs | Local server or bucket | None for local |
+| [dashboard.py](dashboard.py) | One project template, two run reports and a per-run revision pin | Required | None beyond the SDK |
 | [seed_demo.py](seed_demo.py) | Four learning rates, scalar comparisons, incremental tables, confusion matrix, probability image and model artifacts | Optional | `media` |
 | [offline_sync.py](offline_sync.py) | Durable local logging, incremental tables, upload later and an empty repeated sync | Only with `--sync` | None beyond the SDK |
 | [resume_training.py](resume_training.py) | Save model state, then continue the same run in a separate invocation | Required | None beyond the SDK |
@@ -37,6 +38,21 @@ For a fast automated run without a browser launch:
 ```sh
 python examples/local_smoke.py --port 0 --steps 5 --interval 0.02 --no-open --exit-after-demo
 ```
+
+## Try run dashboards
+
+Start `backprop serve ./backprop-data` and run this in another terminal
+from the repository root.
+
+```bash
+BACKPROP_CONFIG="$PWD/backprop-data/connection.json" python examples/dashboard.py
+```
+
+Open **dashboard-demo**, choose **Baseline** or **Experiment**, and select
+**Dashboards**. Switch the metric or point to a round. Edit
+[report_ui.html](report_ui.html) and rerun the example. The original Baseline
+keeps its pin and the original Experiment follows the new template.
+See [SDK setup](../docs/python-api-support.md#dashboards).
 
 ## Try live knobs
 

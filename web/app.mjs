@@ -22,6 +22,7 @@ import {createWorkspaceSession,workspaceSaveLabel} from './workspace-session.mjs
 import {captureViewState,restoreViewState,createRefreshRenderer} from './view-state.mjs';
 import {isTrajectoryFile} from './trajectories.mjs';
 import {createTrajectoryViewer} from './trajectory-view.mjs';
+import {DashboardView} from './dashboards.mjs';
 import {ARTIFACT_LINK_KEYS,artifactCollections,renderProjectOverview,renderProjectArtifacts} from './project-pages.mjs';
 import {renderRunComparer} from './run-comparer.mjs';
 import {chartDefaultsFields,readChartDefaults} from './chart-defaults.mjs';
@@ -122,6 +123,7 @@ let mediaSequence = 0;
 let appliedRunLink = false;
 let refreshTimer, toastTimer, request = null, applicationConfig = null;
 let missionView = null;
+let dashboardView = null;
 let renderedViewScope = '', renderRevision = 0;
 const refreshRenderer = createRefreshRenderer(app, () => render());
 let workspaceSession=null,workspaceSessionError='',workspaceRead=Promise.resolve();
@@ -379,6 +381,12 @@ function render({restore = null} = {}) {
   tableContexts.clear();
   artifactTableRegistry.clear();
   state.auth = getAuthState();
+  if (dashboardView && (!state.auth.authenticated || state.loading ||
+      state.view !== 'run' || state.runTab !== 'dashboards' ||
+      state.runKey !== dashboardView.run.key)) {
+    dashboardView.destroy();
+    dashboardView = null;
+  }
   if (!state.auth.authenticated) {
     app.innerHTML = renderTopbar() + renderAuth();
     return;
@@ -395,6 +403,15 @@ function render({restore = null} = {}) {
   } else {
     const isWorkbench = model.runs.length > 0 && ['workspace', 'runs', 'run'].includes(state.view);
     replaceView(app, `${renderTopbar()}<div class="shell ${state.compactNavigation ? 'compact-navigation' : ''}">${renderSidebar()}<main class="main ${isWorkbench ? 'workbench-main' : ''}">${renderMain()}</main></div>`);
+  }
+  const dashboardRoot = app.querySelector('[data-dashboard-root]');
+  if (dashboardRoot) {
+    const run = model.runs.find(item => item.key === state.runKey);
+    dashboardView ??= new DashboardView(readMedia);
+    dashboardView.update(dashboardRoot, run, model.dashboards.get(projectKey(run)));
+  } else if (dashboardView) {
+    dashboardView.destroy();
+    dashboardView = null;
   }
   const missionRoot = app.querySelector('[data-mission-root]');
   if (missionRoot) {
@@ -1111,7 +1128,7 @@ function renderPinnedConfig(run) {
  * Why this exists: run analysis needs a stable URL and full canvas, while quick
  * inspection deliberately pauses refresh in a modal over the project view.
  */
-const BASE_RUN_TABS = [['charts','Charts'],['overview','Overview'],['console','Logs'],['files','Files'],['artifacts','Artifacts'],['trajectories','Trajectories']];
+const BASE_RUN_TABS = [['charts','Charts'],['overview','Overview'],['console','Logs'],['files','Files'],['artifacts','Artifacts'],['trajectories','Trajectories'],['dashboards','Dashboards']];
 function runTabs() {
   return getBackendPresentation().supportsMissionControl
     ? [BASE_RUN_TABS[0], ['mission-control','Mission Control'], ...BASE_RUN_TABS.slice(1)]
@@ -1137,6 +1154,7 @@ function renderRunPage() {
 function renderRunContent(run, tab) {
   let content;
   if (tab === 'overview') content = `<div class="detail-overview">${[['State', run.state], ['Run ID', run.id], ['Project', run.project], ['Created', fullDate(run.created_at)], ['Last event', fullDate(run.updated_at)], ['Group', run.group || 'None'], ['Job type', run.job_type || 'None'], ['History rows', run.history.length], ['Events', run.eventCount]].map(([label, value]) => `<div><label>${e(label)}</label><p>${e(value)}</p></div>`).join('')}</div>${renderPinnedConfig(run)}${run.tags.length ? `<p style="margin-bottom:20px">${run.tags.map(tag => `<span class="tag">${e(tag)}</span>`).join(' ')}</p>` : ''}${run.notes ? `<pre class="json-view">${e(run.notes)}</pre>` : ''}<button class="btn" data-focus-run="${e(run.key)}">${icon('pulse')} Show this run's metrics</button>`;
+  else if (tab === 'dashboards') content = `<section data-dashboard-root="${e(run.key)}" class="dashboard-view" aria-label="Run dashboards"></section>`;
   else if (tab === 'trajectories') content = trajectoryViewer.render(run, state.rollout, state.step, savedTrajectoryList().filters);
   else if (tab === 'console') content = run.console.length ? renderConsole(run.console) : '<div class="empty"><h2>No console messages.</h2><p>Messages sent with run.log_console() appear here.</p></div>';
   else if (tab === 'files' || tab === 'artifacts') content = renderRunFiles(run,tab);

@@ -14,6 +14,7 @@ import copy
 import json
 import math
 import os
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from backprop_backend.http_store import BackendError
@@ -28,6 +29,9 @@ from .projects import Project, Projects
 from ..normalize import normalize_exceptions
 from .query import matches, ordered
 from .runs import Run, RunNotFoundError, Runs
+
+
+_PROJECT_EVENTS = frozenset({"run_start", "project_create", "dashboard_register"})
 
 
 def _is_backend_transport_error(error):
@@ -213,14 +217,15 @@ class Api:
             for event in self._store.read_events(entity=scope or ""):
                 grouped[(event.get("entity") or "", event["project"])].append(event)
             return [Project(self, owner, project, events) for (owner, project), events in sorted(grouped.items())
-                    if any(event["type"] in {"run_start", "project_create"} for event in events)]
+                    if any(event["type"] in _PROJECT_EVENTS for event in events)]
         return Projects(fetch, per_page)
 
     def project(self, name, entity=None):
         owner, project = self._project_path(name)
         if entity is not None: owner = entity
         events = self._store.read_events(entity=owner, project=project)
-        if not any(event["type"] in {"run_start", "project_create"} for event in events): raise ValueError(f"Project not found: {owner}/{project}")
+        if not any(event["type"] in _PROJECT_EVENTS for event in events):
+            raise ValueError(f"Project not found: {owner}/{project}")
         return Project(self, owner, project, events)
 
     def sync_tensorboard(self, root_dir, run_id=None, project=None, entity=None):
@@ -254,6 +259,33 @@ class Api:
     def create_custom_chart(self, entity, name, display_name, spec_type, access, spec):
         from ...custom_charts import register
         return register(self, entity, name, display_name, spec_type, access, spec)
+
+    def register_dashboard(
+        self, *, project: str, schema: str, html_path: str | Path, data_file: str
+    ) -> str:
+        """
+        Purpose: Publish a dashboard revision without a training run.
+        Input: A project or entity/project, schema ID, HTML path, and run JSON path.
+        Output: An immutable revision ID for Run.pin_dashboard.
+        Note: The journal uploads the template before it publishes the reference.
+        """
+        from ...dashboards import read_template
+        from .mutations import writer_for
+
+        if not isinstance(project, str) or not project or "\\" in project:
+            raise ValueError("Specify a project or entity/project")
+        entity, name = self._project_path(project)
+        content = read_template(schema, html_path, data_file)
+        writer = writer_for(self, entity, name, "__project__")
+        # Store as inert bytes even when the object store infers a MIME type.
+        template = writer._journal.stage_file(None, data=content, name="dashboard.bin")
+        revision = "sha256-" + template["sha256"]
+        writer.write("dashboard_register", {
+            "schema": schema, "data_file": data_file,
+            "template": template, "revision": revision,
+        })
+        self.flush()
+        return revision
 
     def create_project(self, name, entity):
         from .mutations import writer_for

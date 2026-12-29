@@ -1,0 +1,113 @@
+<!doctype html>
+<!--
+Purpose: Compare the numeric metrics of one run by round.
+Input: A meta.name and an array of rounds with a round number and a metrics object.
+Output: An interactive chart. All run values come from renderReport(data).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Round report</title>
+<style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 0 clamp(18px,3vw,40px); background: #151a21; color: #edf2f8;
+           font: 14px/1.5 system-ui, sans-serif; }
+    main { max-width: 1200px; margin: auto; padding: clamp(10px,4vh,32px) 0;
+           display: flex; flex-direction: column; height: 100vh; }
+    header, section { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+    header { justify-content: space-between; border-bottom: 1px solid #34404d; padding-bottom: 18px; }
+    h1 { margin: 0; font-size: 21px; overflow-wrap: anywhere; }
+    section { margin: 18px 0; }
+    select { padding: 8px 14px; background: #212b38; color: inherit; border: 1px solid #465465;
+             border-radius: 6px; font: inherit; max-width: 100%; }
+    output { font: 600 26px ui-monospace, monospace; color: #60dfca; }
+    span, label, footer { color: #aab8ca; }
+    svg { width: 100%; flex: 1; min-height: 140px; display: block; overflow: visible; }
+    svg text { fill: #aab8ca; font: 12px ui-monospace, monospace; }
+    footer { text-align: center; font-size: 12px; }
+    @media (max-height: 385px) {
+        header { padding-bottom: 7px; }
+        section { margin: 6px 0; }
+        output { font-size: 19px; }
+    }
+</style>
+</head>
+<body>
+<main>
+    <header><h1></h1><label>Metric <select></select></label></header>
+    <section><output></output><span></span></section>
+    <svg role="img"></svg>
+    <footer>Round</footer>
+</main>
+<script>
+/**
+ * Purpose: Derive the controls from the supplied metrics.
+ * Input: A complete run snapshot.
+ * Output: A report with the first available metric selected.
+ */
+function renderReport({meta, rounds}) {
+    const picker = document.querySelector('select');
+    const keys = new Set(rounds.flatMap(row => Object.keys(row.metrics)));
+    document.querySelector('h1').textContent = meta.name;
+    picker.replaceChildren(...Array.from(keys, key => new Option(key, key)));
+    const draw = () => plot(rounds, picker.value);
+    picker.onchange = draw;
+    window.onresize = draw;
+    draw();
+}
+
+/**
+ * Purpose: Draw the trend at the available width and expose exact values.
+ * Input: Round records and a selected metric name.
+ * Output: A line chart with an interactive point for each observation.
+ */
+function plot(rounds, metric) {
+    const svg = document.querySelector('svg');
+    const width = svg.clientWidth, height = svg.clientHeight;
+    const rows = rounds.filter(row => Number.isFinite(row.metrics[metric]));
+    const values = rows.map(row => row.metrics[metric]);
+    const format = new Intl.NumberFormat('en', {maximumSignificantDigits: 5});
+    const show = i => {
+        document.querySelector('output').textContent = format.format(values[i]);
+        document.querySelector('span').textContent = 'Round ' + rows[i].round;
+    };
+    svg.replaceChildren();
+    svg.setAttribute('aria-label', metric + ' by round');
+    if (!rows.length) {
+        document.querySelector('output').textContent = 'No data';
+        document.querySelector('span').textContent = '';
+        return;
+    }
+    const low = Math.min(...values), high = Math.max(...values);
+    const first = rows[0].round, last = rows.at(-1).round;
+    const x = n => 84 + (width - 108) * (last === first ? 0.5 : (n-first)/(last-first));
+    const y = v => 12 + (height - 46) * (high === low ? 0.5 : (high-v)/(high-low));
+    const grid = high === low ? [low] : Array.from({length: 5}, (_, i) => low + (high-low)*i/4);
+    for (const tick of grid) {
+        mark(svg, 'line', {x1: 84, x2: width-24, y1: y(tick), y2: y(tick), stroke: '#34404d'});
+        mark(svg, 'text', {x: 72, y: y(tick)+4, 'text-anchor': 'end'}, format.format(tick));
+    }
+    const points = rows.map((row, i) => [x(row.round), y(values[i])]);
+    mark(svg, 'polyline', {points: points.join(' '), fill: 'none', stroke: '#60dfca', 'stroke-width': 2.5});
+    const stride = Math.max(1, Math.ceil(rows.length * 55 / Math.max(width-108, 1)));
+    points.forEach(([cx, cy], i) => {
+        if (i % stride === 0) {
+            mark(svg, 'text', {x: cx, y: height-8, 'text-anchor': 'middle'}, rows[i].round);
+        }
+        const point = mark(svg, 'circle', {cx, cy, r: 4, fill: '#60dfca', tabindex: 0});
+        point.onpointerenter = point.onfocus = () => show(i);
+    });
+    show(rows.length - 1);
+}
+
+function mark(svg, tag, attributes, text = '') {
+    const node = document.createElementNS(svg.namespaceURI, tag);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    node.textContent = text;
+    svg.append(node);
+    return node;
+}
+</script>
+</body>
+</html>

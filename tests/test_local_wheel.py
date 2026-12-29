@@ -47,6 +47,7 @@ class LocalWheelTests(unittest.TestCase):
         with zipfile.ZipFile(self.wheel) as wheel:
             names = set(wheel.namelist())
         for name in ("index.html", "app.mjs", "api.js", "auth.js",
+                     "dashboard-frame.html", "dashboards.mjs",
                      "plotly-strict-4.1.1.min.js", "styles.css"):
             self.assertIn("backprop_backend/dashboard/" + name, names)
         self.assertNotIn("backprop_backend/dashboard/config.json", names)

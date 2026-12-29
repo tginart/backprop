@@ -637,6 +637,28 @@ class GcpHttpTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 create_store({**server.connection, "gcp_id": "f" * 32}, token=TOKEN)
 
+    def test_dashboard_frame_policy_is_separate_from_the_app(self):
+        import backprop
+
+        with service() as server, tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "template.html"
+            path.write_text("<script>function renderReport(data) {}</script>")
+            store = create_store(server.connection, token=TOKEN)
+            with patch.dict(os.environ, {"BACKPROP_DIR": tmp}):
+                api = backprop.Api._from_store(store)
+                revision = api.register_dashboard(project="team/demo", schema="run@v1",
+                                                  html_path=path, data_file="run.json")
+            event, = store.read_events(project="demo", run_id="__project__")
+            self.assertEqual(event["payload"]["revision"], revision)
+            self.assertEqual(store.download_file(event["payload"]["template"]),
+                             path.read_bytes())
+            with store.opener.open(request.Request(ORIGIN + "/dashboard-frame.html")) as frame:
+                policy = frame.headers["Content-Security-Policy"]
+                self.assertIn("sandbox allow-scripts", policy)
+                self.assertIn(b"connect-src 'none'", frame.read())
+            with store.opener.open(request.Request(ORIGIN + "/")) as app:
+                self.assertIn("script-src 'self'", app.headers["Content-Security-Policy"])
+
     def test_google_claims_and_unsafe_connections_fail_closed(self):
         for claims in ({}, {"email": EMAIL, "verified_email": False, "expires_in": 60},
                        {"email": EMAIL, "verified_email": True, "expires_in": 0},

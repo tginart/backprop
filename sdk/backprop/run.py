@@ -1018,6 +1018,17 @@ class Run(MissionControl):
         self.config.update({"_wandb": {**self.config.get("_wandb", {}), "code_path": artifact.name}}, allow_val_change=True)
         return result
 
+    @run_method
+    def pin_dashboard(self, schema: str, *, revision: str) -> None:
+        """
+        Purpose: Set the default dashboard revision for this run only.
+        Input: The schema ID and the revision from Api.register_dashboard.
+        Output: A durable run event. Offline runs can sync the pin later.
+        """
+        from .dashboards import dashboard_pin
+
+        self._emit("dashboard_pin", dashboard_pin(schema, revision))
+
     def save(self, glob_str, base_path=None, policy="live", glob=True):
         if self.disabled:
             return False
