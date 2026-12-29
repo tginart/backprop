@@ -1,8 +1,9 @@
 # Python API support
 
-This guide describes Backprop **0.1.12**: experiment logging, distributed logging,
-artifacts and experiment inspection through the W&B **0.30.0** Python API. It lists
-supported names, Foundry differences and runtime requirements.
+This guide covers the W&B **0.30.0** Python APIs that Backprop **0.1.13**
+supports for experiment logging, distributed logging, artifacts and inspection.
+It also covers Backprop features such as [Dashboards](#dashboards) and
+[Mission Control](#mission-control).
 
 Here, `wandb` means `import backprop as wandb`, or W&B imports redirected by `python -m
 backprop run`. The official W&B SDK cannot connect to Backprop by changing its server
