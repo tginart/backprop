@@ -1,5 +1,23 @@
 # Release notes
 
+## 0.1.13
+
+Each run now has a **Dashboards** tab. Register a self-contained HTML template
+once per project with `Api.register_dashboard()`. When a job or collector
+updates the run's JSON file, Backprop calls `renderReport(data)` with the new
+snapshot. If the file fails to load or parse, the last good report stays
+visible with a warning. [PR 27](https://github.com/tginart/backprop/pull/27)
+
+Runs follow the latest compatible template by default. Use `run.pin_dashboard()`
+to keep a specific revision for one run. You can preview an older revision
+with current data without changing the pin.
+
+Registered templates run JavaScript automatically in a sandbox. Give write
+access only to people you trust to publish code. Ordinary logged HTML still
+has scripts disabled. [Upgrade guide](docs/updates.md#update-the-sdk) ·
+[SDK guide](docs/python-api-support.md#dashboards) ·
+[Runnable example](examples/README.md#try-run-dashboards)
+
 ## 0.1.12
 
 For GCS and S3 buckets, `backprop serve` now combines small event files from

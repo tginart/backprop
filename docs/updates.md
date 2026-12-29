@@ -4,26 +4,32 @@ Keep the SDK package, source reference, website ZIP and SHA-256 hashes for each
 installed version. Back up your deployment config and state privately; they contain the
 resource bindings needed to restore the installation.
 
-Release tags such as `v0.1.12` identify the SDK and browser source shipped together. The
-Python package and `backprop.__version__` use `0.1.12`. Foundry website versions are
+Release tags such as `v0.1.13` identify the SDK and browser source shipped together. The
+Python package and `backprop.__version__` use `0.1.13`. Foundry website versions are
 deployment identifiers and can differ from the SDK version. Each website upload needs a
 new, unused version.
 
 ## Update the SDK
 
 Finish active writers and preserve their offline journals. Install the target release in
-your training environment. For example, to install 0.1.12:
+your training environment. For example, to install 0.1.13:
 
 ```bash
-python -m pip install --upgrade 'backprop-foundry @ git+https://github.com/tginart/backprop.git@v0.1.12'
+python -m pip install --upgrade 'backprop-foundry @ git+https://github.com/tginart/backprop.git@v0.1.13'
 python -m backprop --help
 ```
 
 To install the prebuilt wheel without a Git checkout, run
 
 ```bash
-python -m pip install --upgrade https://github.com/tginart/backprop/releases/download/v0.1.12/backprop_foundry-0.1.12-py3-none-any.whl
+python -m pip install --upgrade https://github.com/tginart/backprop/releases/download/v0.1.13/backprop_foundry-0.1.13-py3-none-any.whl
 ```
+
+For **Dashboards**, upgrade the SDK that registers templates or pins revisions.
+Restart `backprop serve` with the new package or update the hosted app as
+described below. Jobs that already save a matching JSON run file can keep
+their existing code. Review [who can publish templates](../SECURITY.md)
+before you open a dashboard.
 
 For Mission Control, upgrade both the trainer and the environment that runs
 `backprop serve`, then restart the dashboard. Run a small offline experiment and check the optional
